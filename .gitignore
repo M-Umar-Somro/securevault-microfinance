@@ -1,0 +1,38 @@
+# === Security & Secrets (NEVER commit keys, certs, or runtime databases) ===
+instance/
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+
+# === Phishing Exercise Participant Logs (privacy) ===
+phishing_exercise/results.jsonl
+
+# === Python Virtual Environments & Caches ===
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# === OS & IDE Artifacts ===
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

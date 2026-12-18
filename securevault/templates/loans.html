@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Loan Applications — SecureVault{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+  <h1 style="margin:0;">Loan Applications</h1>
+  {% if can_apply %}
+    <a class="btn" href="{{ url_for('main.loan_apply') }}">+ Apply for Loan</a>
+  {% endif %}
+</div>
+
+<div class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th><th>Customer</th><th>Amount (PKR)</th><th>Tenure</th>
+        <th>Purpose</th><th>Status</th><th>Ed25519 Integrity</th><th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for l in loans %}
+      {% set v = verifications[l.id] %}
+      <tr>
+        <td>#{{ l.id }}</td>
+        <td>{{ l.customer_name }}<br><span class="muted">***-{{ l.cnic_last4 }}</span></td>
+        <td>
+          <strong>{{ "{:,}".format(l.amount_pkr) }}</strong>
+          {% if l.amount_pkr >= step_up_threshold %}
+            <br><span class="badge badge-warn">High-Value (Step-up MFA)</span>
+          {% endif %}
+        </td>
+        <td>{{ l.tenure_months }} mo</td>
+        <td>{{ l.purpose }}</td>
+        <td>
+          <span class="badge {% if l.status=='approved' %}badge-ok{% elif l.status=='rejected' %}badge-bad{% else %}badge-warn{% endif %}">{{ l.status }}</span>
+          {% if l.officer_name %}<br><span class="muted">by {{ l.officer_name }}</span>{% endif %}
+        </td>
+        <td>
+          {% if not v.signed %}
+            <span class="muted">Pending</span>
+          {% elif v.valid %}
+            <span class="badge badge-ok">Signature Valid</span>
+          {% else %}
+            <span class="badge badge-bad">TAMPERED!</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if can_decide and l.status == 'pending' %}
+            <form method="post" action="{{ url_for('main.loan_decide', loan_id=l.id) }}" style="min-width:190px;">
+              <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
+              <input type="text" name="notes" placeholder="Decision note" style="margin-bottom:6px;padding:4px 6px;font-size:0.8rem;">
+              {% if l.amount_pkr >= step_up_threshold %}
+                <input type="text" name="step_up_totp" placeholder="TOTP (if >5m old)" maxlength="6" style="margin-bottom:6px;padding:4px 6px;font-size:0.8rem;">
+              {% endif %}
+              <div class="row-actions">
+                <button class="btn btn-sm btn-ok" name="decision" value="approved" type="submit">Approve</button>
+                <button class="btn btn-sm btn-bad" name="decision" value="rejected" type="submit">Reject</button>
+              </div>
+            </form>
+          {% elif has_permission(current_session.role, 'loan:verify_sig') and v.signed %}
+            <a class="btn btn-sm" href="{{ url_for('main.loan_verify', loan_id=l.id) }}">Inspect Signature</a>
+          {% else %}
+            <span class="muted">&mdash;</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

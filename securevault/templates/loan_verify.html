@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Verify Loan #{{ loan.id }} — SecureVault{% endblock %}
+{% block content %}
+<h1>Loan Decision Cryptographic Verification (#{{ loan.id }})</h1>
+<div class="card">
+  {% if result.valid %}
+    <div class="flash flash-success"><strong>VALID ED25519 SIGNATURE:</strong> {{ result.reason }}</div>
+  {% else %}
+    <div class="flash flash-danger"><strong>INTEGRITY FAILURE:</strong> {{ result.reason }}</div>
+  {% endif %}
+  <table>
+    <tr><th style="width:200px;">Customer</th><td>{{ loan.customer_name }} (CNIC ***-{{ loan.cnic_last4 }})</td></tr>
+    <tr><th>Amount</th><td>PKR {{ "{:,}".format(loan.amount_pkr) }} ({{ loan.tenure_months }} months)</td></tr>
+    <tr><th>Status</th><td><strong>{{ loan.status }}</strong></td></tr>
+    <tr><th>Decided By</th><td>{{ loan.officer_name }} at {{ loan.decided_at }}</td></tr>
+    <tr><th>Notes</th><td>{{ loan.decision_notes }}</td></tr>
+    <tr><th>Ed25519 Signature</th><td><code style="word-break:break-all;">{{ loan.decision_sig }}</code></td></tr>
+  </table>
+  <h3 style="margin-top:18px;">Signed Canonical Payload</h3>
+  <pre>{{ result.payload }}</pre>
+  <h3>Server Verification Public Key (Ed25519)</h3>
+  <pre>{{ pubkey_pem }}</pre>
+</div>
+<a class="btn btn-sm" style="background:#334155;" href="{{ url_for('main.loans_list') }}">&larr; Back to Loans</a>
+{% endblock %}

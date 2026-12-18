@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}User Management — SecureVault{% endblock %}
+{% block content %}
+<h1>User Accounts (IT Operations)</h1>
+<div class="card">
+  <p class="muted"><strong>Separation of Duties:</strong> IT Operations can unlock accounts and revoke sessions, but cannot decrypt customer PII or approve loans.</p>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Username</th><th>Full Name</th><th>Role</th><th>MFA</th><th>Failed Logins</th><th>Lockout</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td>#{{ u.id }}</td>
+        <td><code>{{ u.username }}</code></td>
+        <td>{{ u.full_name }}</td>
+        <td><span class="badge badge-info">{{ u.role }}</span></td>
+        <td>{% if u.totp_enabled %}<span class="badge badge-ok">Enrolled</span>{% else %}<span class="badge badge-warn">Off</span>{% endif %}</td>
+        <td>{{ u.failed_attempts }}</td>
+        <td>{% if u.locked_until %}<span class="badge badge-bad">Until {{ u.locked_until }}</span>{% else %}<span class="muted">None</span>{% endif %}</td>
+        <td class="row-actions">
+          <form method="post" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
+            <input type="hidden" name="user_id" value="{{ u.id }}">
+            <button class="btn btn-sm btn-ok" name="action" value="unlock" type="submit">Unlock</button>
+            <button class="btn btn-sm btn-bad" name="action" value="revoke_sessions" type="submit">Revoke Sessions</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

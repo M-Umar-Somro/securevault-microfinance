@@ -1,0 +1,29 @@
+From: SecureVault IT Helpdesk <it-desk@securevault-support.local>
+To: [Consenting Teammate Email / Lab Test Inbox]
+Subject: [ACTION REQUIRED] Mandatory MFA Token Sync Before 5:00 PM Audit
+
+Dear SecureVault Team Member,
+
+Our compliance team is completing the quarterly regulatory audit today at 5:00 PM.
+During our pre-audit check, we noticed that your SecureVault Loan Portal
+authenticator token has drifted out of sync.
+
+If you do not re-verify your account before 5:00 PM today, your loan-approval
+access will be automatically suspended until IT unlocks it manually.
+
+Please complete the 30-second re-verification using the link below:
+
+  http://127.0.0.1:9000/verify-mfa?uid=participant_1
+
+Thank you for your prompt cooperation,
+Usman Tariq
+IT Operations — SecureVault Micro-Finance
+
+-----------------------------------------------------------------------
+[FACILITATOR NOTE — DO NOT INCLUDE THIS FOOTER WHEN SENDING THE TEST]
+Intentional Red Flags embedded for training:
+  1. Lookalike domain: `securevault-support.local` instead of `securevault.local`.
+  2. Artificial urgency + threat of account suspension ("before 5:00 PM").
+  3. Plain HTTP link (`http://127.0.0.1:9000`) instead of official HTTPS (`:8443`).
+  4. Generic greeting ("Dear SecureVault Team Member") and unsolicited MFA sync request.
+-----------------------------------------------------------------------

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} {{ title }} — SecureVault{% endblock %}
+{% block content %}
+<div class="card" style="max-width:540px;margin:40px auto;text-align:center;">
+  <h1 style="color:#b91c1c;">{{ code }} — {{ title }}</h1>
+  <p>{{ message }}</p>
+  <a class="btn" href="{{ url_for('main.dashboard') if current_session else url_for('main.login') }}">Return Home</a>
+</div>
+{% endblock %}

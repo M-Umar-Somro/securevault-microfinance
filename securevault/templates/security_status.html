@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Security Status — SecureVault{% endblock %}
+{% block content %}
+<h1>IT Operations — Security Health Dashboard</h1>
+
+<div class="grid">
+  <div class="stat">
+    <div class="label">Audit Chain</div>
+    <div class="value">{% if chain.valid %}<span style="color:#15803d;">INTACT</span>{% else %}<span style="color:#b91c1c;">BROKEN</span>{% endif %}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Active Sessions</div>
+    <div class="value">{{ active_sessions | length }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Recent Security Alerts</div>
+    <div class="value">{{ alerts | length }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">At-Rest Crypto</div>
+    <div class="value" style="font-size:1.1rem;">AES-256-GCM</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Active Sessions</h2>
+  <table>
+    <thead><tr><th>User</th><th>Role</th><th>MFA</th><th>IP</th><th>Created</th><th>Last Seen</th></tr></thead>
+    <tbody>
+    {% for s in active_sessions %}
+      <tr>
+        <td>{{ s.username }}</td>
+        <td>{{ s.role }}</td>
+        <td>{% if s.mfa_verified %}<span class="badge badge-ok">Yes</span>{% else %}<span class="badge badge-warn">Pending</span>{% endif %}</td>
+        <td><code>{{ s.ip_address }}</code></td>
+        <td>{{ s.created_at }}</td>
+        <td>{{ s.last_seen_at }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Security Alerts (Failures, Denials &amp; Tampering)</h2>
+  {% if alerts %}
+  <table>
+    <thead><tr><th>UTC Time</th><th>Actor</th><th>Event</th><th>Details</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for a in alerts %}
+      <tr>
+        <td><code>{{ a.timestamp }}</code></td>
+        <td>{{ a.actor_username }} ({{ a.actor_role }})</td>
+        <td><span class="badge badge-bad">{{ a.action }}</span></td>
+        <td>{{ a.details }}</td>
+        <td><code>{{ a.ip_address }}</code></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No security alerts recorded.</p>
+  {% endif %}
+</div>
+{% endblock %}

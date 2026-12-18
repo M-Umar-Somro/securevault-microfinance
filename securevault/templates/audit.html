@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Audit Trail — SecureVault{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+  <h1 style="margin:0;">Tamper-Evident Audit Trail</h1>
+  <a class="btn btn-sm" href="{{ url_for('main.audit_public_key') }}">Download Ed25519 Public Key (.pem)</a>
+</div>
+
+<div class="card">
+  <h2>HMAC-SHA256 Chain Verification</h2>
+  {% if chain.valid %}
+    <div class="flash flash-success" style="margin-bottom:0;">
+      <strong>CHAIN INTACT:</strong> Verified all {{ chain.total }} entries from GENESIS to latest. Zero tampering detected.
+    </div>
+  {% else %}
+    <div class="flash flash-danger" style="margin-bottom:0;">
+      <strong>TAMPERING DETECTED ({{ chain.errors | length }} error(s)):</strong>
+      <ul>{% for e in chain.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Recent Events (Read-Only)</h2>
+  <table>
+    <thead>
+      <tr><th>#</th><th>UTC Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th><th>Chain Tag (HMAC)</th></tr>
+    </thead>
+    <tbody>
+    {% for e in entries %}
+      <tr>
+        <td>{{ e.id }}</td>
+        <td><code>{{ e.timestamp }}</code></td>
+        <td>{{ e.actor_username }}<br><span class="muted">{{ e.actor_role }}</span></td>
+        <td>
+          <span class="badge {% if 'DENIED' in e.action or 'TAMPER' in e.action or 'FAILED' in e.action or 'LOCKED' in e.action or 'BLOCKED' in e.action %}badge-bad{% elif 'APPROVED' in e.action or 'VERIFIED' in e.action %}badge-ok{% else %}badge-info{% endif %}">
+            {{ e.action }}
+          </span>
+        </td>
+        <td>{{ e.target_type or '' }} {{ e.target_id or '' }}</td>
+        <td>{{ e.details }}</td>
+        <td><code>{{ e.entry_hash[:14] }}&hellip;</code></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

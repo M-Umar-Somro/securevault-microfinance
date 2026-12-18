@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Sign In — SecureVault{% endblock %}
+{% block content %}
+<div class="card" style="max-width:440px;margin:40px auto;">
+  <h1>Sign In to SecureVault</h1>
+  <p class="muted">Internal portal for staff &amp; customers. Protected by Argon2id, TOTP MFA, and TLS.</p>
+  <form method="post" action="{{ url_for('main.login') }}">
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+    <button class="btn" type="submit" style="width:100%;">Sign In</button>
+  </form>
+  <p class="muted" style="margin-top:16px;font-size:0.8rem;">
+    Security controls active: 5-attempt lockout (15m), per-IP rate limiting, mandatory TOTP for staff.
+  </p>
+</div>
+{% endblock %}

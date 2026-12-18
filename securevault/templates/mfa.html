@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Two-Factor Verification — SecureVault{% endblock %}
+{% block content %}
+<div class="card" style="max-width:440px;margin:40px auto;">
+  <h1>Two-Factor Authentication</h1>
+  <p class="muted">Enter the 6-digit TOTP code from your authenticator app for <strong>{{ current_session.username }}</strong>.</p>
+  <form method="post" action="{{ url_for('main.mfa_challenge') }}">
+    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
+    <label for="code">6-Digit Code</label>
+    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required autofocus>
+    <button class="btn" type="submit" style="width:100%;">Verify Code</button>
+  </form>
+</div>
+{% endblock %}

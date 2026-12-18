@@ -1,0 +1,99 @@
+# SecureVault Micro-Finance — CSC232 Final Lab Project
+
+End-to-end security design, working internal web application, Windows network/endpoint defence suite, ethical phishing-awareness kit, and full written deliverables for **SecureVault Micro-Finance** (COMSATS University Islamabad — CSC232 Information Security, Fall 2026).
+
+---
+
+## Project Structure
+
+```text
+Final Lab Project/
+├── run.py                                  # HTTPS (TLS 1.2+/1.3) server entry point
+├── requirements.txt                        # Python dependencies
+├── securevault/                            # Flask web application
+│   ├── config.py                           # Centralised, documented security parameters
+│   ├── crypto.py                           # AES-256-GCM envelope + AAD, Ed25519, HMAC, blind index
+│   ├── auth.py                             # Argon2id + pepper, TOTP MFA, lockout, signed cookies
+│   ├── audit.py                            # Tamper-evident HMAC-SHA256 hash-chained audit log
+│   ├── rbac.py                             # Hybrid RBAC + ownership + separation of duties + CSRF
+│   ├── loans.py                            # Ed25519 loan-decision signing & verification
+│   ├── db.py                               # Parameterised SQLite layer & encrypted PII helpers
+│   ├── routes.py                           # Web routes for all 4 stakeholder roles
+│   ├── seed.py                             # Realistic demo accounts, encrypted PII & sample loans
+│   └── templates/                          # Offline-ready HTML UI templates
+├── scripts/
+│   ├── generate_tls_cert.py                # ECDSA P-256 internal Root CA + server TLS cert
+│   ├── show_demo_totp.py                   # Prints live 6-digit TOTP codes for demo staff
+│   ├── verify_external.py                  # Standalone regulator verifier (public key ONLY)
+│   ├── simulate_attacks.py                 # Automated 6-attack simulation & graceful handling
+│   └── benchmark_crypto.py                 # Hardware latency benchmarks for the Design Note
+├── network_defence/
+│   ├── Configure-Firewall-Server.ps1       # Windows Defender Firewall default-deny policy
+│   ├── Harden-Windows.ps1                  # NTFS key ACLs, SMBv1/LLMNR disable, Defender/BitLocker
+│   └── arp_detector.py                     # Windows ARP-spoofing detector with tuned thresholds
+├── phishing_exercise/
+│   ├── consent_form.md                     # Written team consent form
+│   ├── phishing_email_template.txt         # Controlled internal lure with 4 embedded red flags
+│   └── training_landing_server.py          # Safe local debrief server (zero credential capture)
+├── tests/
+│   └── test_security.py                    # 9 automated pytest security tests
+└── docs/
+    ├── 01_Design_Note.md                   # 2–4 page architecture, alternatives & trade-offs
+    ├── 02_Threat_and_Mitigation_Table.md   # Top 3 threats, likelihood/impact & mitigations
+    ├── 03_Phishing_Exercise_Report.md      # Ethics, results template & countermeasures
+    ├── 04_Live_Demo_Script.md              # Step-by-step 8-minute live demo runbook
+    └── 05_Presentation_Outline.md          # 10-slide presentation deck outline
+```
+
+---
+
+## Quick Start (Windows PowerShell)
+
+### 1. Run the HTTPS Web Application
+```powershell
+.\.venv\Scripts\python.exe run.py
+```
+Open `https://127.0.0.1:8443` in your browser.
+
+**Demo Accounts:**
+| Username | Role | Password | MFA |
+|---|---|---|---|
+| `officer1` | `loan_officer` | `OfficerVault!2026` | Mandatory TOTP |
+| `auditor1` | `auditor` | `AuditorVault!2026` | Mandatory TOTP |
+| `admin1` | `admin` | `AdminVault!2026` | Mandatory TOTP |
+| `ali` | `customer` | `CustomerAli!2026` | Optional |
+| `sana` | `customer` | `CustomerSana!2026` | Optional |
+
+Get live 6-digit staff TOTP codes anytime:
+```powershell
+.\.venv\Scripts\python.exe scripts\show_demo_totp.py
+```
+
+### 2. Run Automated Tests & Attack Simulations
+```powershell
+# Run all 9 security unit/integration tests
+.\.venv\Scripts\python.exe -m pytest -v
+
+# Run all 6 adverse-condition attack simulations
+.\.venv\Scripts\python.exe scripts\simulate_attacks.py
+
+# Benchmark cryptography on your hardware
+.\.venv\Scripts\python.exe scripts\benchmark_crypto.py
+```
+
+### 3. Run Windows Network & Endpoint Defence Tools
+```powershell
+# Safe read-only endpoint security audit
+powershell -ExecutionPolicy Bypass -File .\network_defence\Harden-Windows.ps1 -CheckOnly
+
+# Preview Windows Defender Firewall policy (use without -WhatIf in Admin PowerShell to apply)
+powershell -ExecutionPolicy Bypass -File .\network_defence\Configure-Firewall-Server.ps1 -OfficeSubnet "192.168.10.0/24" -WhatIf
+
+# Run ARP-spoofing detection simulation (0 false alarms on roaming, CRITICAL on gateway/server spoof)
+.\.venv\Scripts\python.exe network_defence\arp_detector.py --simulate-spoof
+```
+
+### 4. Run the Ethical Phishing-Awareness Exercise (Consented Teammates Only)
+```powershell
+.\.venv\Scripts\python.exe phishing_exercise\training_landing_server.py
+```

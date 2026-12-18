@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Enrol Authenticator — SecureVault{% endblock %}
+{% block content %}
+<div class="card" style="max-width:520px;margin:30px auto;">
+  <h1>Enrol TOTP Authenticator</h1>
+  <p class="muted">Scan the QR code below with Google Authenticator / Authy, or enter the Base32 secret manually.</p>
+  <div style="text-align:center;margin:16px 0;">{{ qr_svg | safe }}</div>
+  <p>Manual secret: <code>{{ secret }}</code></p>
+  <form method="post" action="{{ url_for('main.mfa_setup') }}">
+    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
+    <label for="code">Confirm with current 6-digit code</label>
+    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+    <button class="btn" type="submit" style="width:100%;">Complete Enrolment</button>
+  </form>
+</div>
+{% endblock %}

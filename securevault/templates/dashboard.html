@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — SecureVault{% endblock %}
+{% block content %}
+<h1>Welcome, {{ current_session.full_name }}</h1>
+<p class="muted">Role: <strong>{{ current_session.role }}</strong> &middot; MFA:
+  {% if current_session.mfa_verified %}<span class="badge badge-ok">Verified</span>{% else %}<span class="badge badge-info">Optional (Customer)</span>{% endif %}
+</p>
+
+{% if current_session.role == 'customer' %}
+  <div class="card">
+    <h2>My Encrypted Profile</h2>
+    {% if stats.customer %}
+      <table>
+        <tr><th>Full Name</th><td>{{ stats.customer.full_name }}</td></tr>
+        <tr><th>CNIC</th><td>{{ stats.customer.cnic }} <span class="badge badge-ok">AES-256-GCM decrypted</span></td></tr>
+        <tr><th>Phone</th><td>{{ stats.customer.phone }}</td></tr>
+        <tr><th>Monthly Income</th><td>PKR {{ stats.customer.income_pkr }}</td></tr>
+        <tr><th>Repayment History</th><td>{{ stats.customer.repayment_history }}</td></tr>
+      </table>
+    {% else %}
+      <p class="muted">No customer profile linked yet.</p>
+    {% endif %}
+    <p style="margin-top:14px;">
+      <a class="btn" href="{{ url_for('main.loan_apply') }}">Apply for a Loan</a>
+      <a class="btn btn-sm" style="background:#334155;" href="{{ url_for('main.mfa_setup') }}">Set Up 2FA</a>
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>My Loans</h2>
+    {% if stats.loans %}
+      <table>
+        <thead><tr><th>ID</th><th>Amount (PKR)</th><th>Tenure</th><th>Purpose</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for l in stats.loans %}
+          <tr>
+            <td>#{{ l.id }}</td>
+            <td>{{ "{:,}".format(l.amount_pkr) }}</td>
+            <td>{{ l.tenure_months }} mo</td>
+            <td>{{ l.purpose }}</td>
+            <td>
+              <span class="badge {% if l.status=='approved' %}badge-ok{% elif l.status=='rejected' %}badge-bad{% else %}badge-warn{% endif %}">{{ l.status }}</span>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">You have not applied for any loans yet.</p>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="grid">
+    <div class="stat"><div class="label">Total Customers</div><div class="value">{{ stats.total_customers }}</div></div>
+    <div class="stat"><div class="label">Pending Loans</div><div class="value">{{ stats.pending_loans }}</div></div>
+    <div class="stat"><div class="label">Approved Loans</div><div class="value">{{ stats.approved_loans }}</div></div>
+    <div class="stat"><div class="label">Rejected Loans</div><div class="value">{{ stats.rejected_loans }}</div></div>
+  </div>
+
+  {% if stats.chain is defined %}
+  <div class="card">
+    <h2>Audit Log Integrity</h2>
+    {% if stats.chain.valid %}
+      <span class="badge badge-ok">CHAIN VALID</span>
+      <span class="muted">All {{ stats.chain.total }} audit entries verified with HMAC-SHA256.</span>
+    {% else %}
+      <span class="badge badge-bad">TAMPERING DETECTED</span>
+      <ul>{% for e in stats.chain.errors %}<li style="color:#b91c1c;">{{ e }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Customers — SecureVault{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+  <h1 style="margin:0;">Customer Records</h1>
+  {% if can_create %}
+    <a class="btn" href="{{ url_for('main.customer_new') }}">+ Onboard Customer</a>
+  {% endif %}
+</div>
+<div class="card">
+  <p class="muted">
+    {% if can_decrypt %}
+      Records are masked in the directory view. Clicking <strong>Decrypt &amp; View PII</strong> decrypts AES-256-GCM fields and logs an audit entry.
+    {% else %}
+      <strong>Auditor View (Data Minimisation):</strong> Sensitive PII (CNIC, income, repayment history) stays encrypted and masked to preserve customer confidentiality while keeping records auditable.
+    {% endif %}
+  </p>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Full Name</th><th>CNIC</th><th>Income</th><th>Created</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+    {% for c in customers %}
+      <tr>
+        <td>#{{ c.id }}</td>
+        <td>{{ c.full_name }}</td>
+        <td><code>{{ c.cnic_masked }}</code></td>
+        <td><span class="muted">{{ c.income_masked }}</span></td>
+        <td>{{ c.created_at }}</td>
+        <td>
+          {% if can_decrypt %}
+            <a class="btn btn-sm" href="{{ url_for('main.customer_detail', customer_id=c.id) }}">Decrypt &amp; View PII</a>
+          {% else %}
+            <span class="badge badge-info">Masked</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

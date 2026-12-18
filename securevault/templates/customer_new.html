@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Onboard Customer — SecureVault{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px;">
+  <h1>Onboard New Customer</h1>
+  <p class="muted">CNIC, phone, income, and repayment history are encrypted with AES-256-GCM envelope encryption before storage.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
+    <label>Full Name</label>
+    <input name="full_name" type="text" required>
+    <label>CNIC (e.g. 61101-1234567-1)</label>
+    <input name="cnic" type="text" required>
+    <label>Phone</label>
+    <input name="phone" type="text" required>
+    <label>Monthly Income (PKR)</label>
+    <input name="income_pkr" type="number" min="1000" required>
+    <label>Repayment History / Credit Notes</label>
+    <textarea name="repayment_history" rows="3">New customer - verified ID</textarea>
+    <button class="btn" type="submit">Encrypt &amp; Save Customer</button>
+  </form>
+</div>
+{% endblock %}

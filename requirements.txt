@@ -1,8 +1,6 @@
-# SecureVault Micro-Finance - Python dependencies
+# SecureVault Micro-Finance - Web application runtime dependencies
 Flask>=3.0          # web framework (internal web app)
 argon2-cffi>=23.1   # Argon2id password hashing (memory-hard KDF)
 cryptography>=42    # AES-256-GCM, Ed25519, HMAC, X.509/TLS certificate generation
 pyotp>=2.9          # RFC 6238 TOTP second factor
 qrcode>=7.4         # QR code (SVG) for authenticator-app enrolment
-pytest>=8           # automated tests
-scapy>=2.5          # OPTIONAL: live ARP sniffing / lab ARP-spoof simulation (needs Npcap on Windows)

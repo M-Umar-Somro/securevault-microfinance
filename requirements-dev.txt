@@ -1,0 +1,3 @@
+# Local testing & optional LAN sniffing dependencies (not needed for web deployment)
+pytest>=8           # automated security tests
+scapy>=2.5          # optional: live ARP sniffing (needs Npcap on Windows)

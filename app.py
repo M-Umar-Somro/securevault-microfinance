@@ -9,6 +9,7 @@ running on Vercel, and auto-seed the demo database on cold start.
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 from securevault import create_app
@@ -17,7 +18,8 @@ from securevault.seed import seed_demo_data
 _override: dict = {}
 
 if os.environ.get("VERCEL"):
-    _base = Path("/tmp/securevault")
+    # tempfile.gettempdir() == "/tmp" on Vercel (the only writable location)
+    _base = Path(tempfile.gettempdir()) / "securevault"
     _override = {
         "INSTANCE_DIR": _base,
         "KEY_DIR": _base / "keys",

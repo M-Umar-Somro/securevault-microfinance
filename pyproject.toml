@@ -1,0 +1,8 @@
+[project]
+name = "securevault-microfinance"
+version = "1.0.0"
+description = "CSC232 Information Security Final Lab Project — SecureVault Micro-Finance"
+requires-python = ">=3.11"
+
+[tool.vercel]
+entrypoint = "app:app"

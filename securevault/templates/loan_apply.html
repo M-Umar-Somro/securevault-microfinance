@@ -1,17 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Apply for Loan — SecureVault{% endblock %}
 {% block content %}
-<div class="card" style="max-width:520px;">
+<div class="card editor">
   <h1>New Micro-Loan Application</h1>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
-    <label>Amount (PKR, 5,000 – 1,000,000)</label>
-    <input name="amount_pkr" type="number" min="5000" max="1000000" value="50000" required>
-    <label>Tenure (Months, 1 – 60)</label>
-    <input name="tenure_months" type="number" min="1" max="60" value="12" required>
-    <label>Purpose</label>
-    <textarea name="purpose" rows="3" required placeholder="e.g. Shop inventory, solar backup, workshop equipment"></textarea>
+    <label for="amount_pkr">Amount (PKR, 5,000 – 1,000,000)</label>
+    <input id="amount_pkr" name="amount_pkr" type="number" min="5000" max="1000000" value="50000" required>
+    <label for="tenure_months">Tenure (Months, 1 – 60)</label>
+    <input id="tenure_months" name="tenure_months" type="number" min="1" max="60" value="12" required>
+    <label for="purpose">Purpose</label>
+    <textarea id="purpose" name="purpose" rows="3" required placeholder="e.g. Shop inventory, solar backup, workshop equipment"></textarea>
     <button class="btn" type="submit">Submit Application</button>
+    <a class="btn secondary" href="{{ url_for('main.loans_list') }}">Cancel</a>
   </form>
 </div>
 {% endblock %}

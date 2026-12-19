@@ -1,31 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — SecureVault{% endblock %}
 {% block content %}
-<h1>Welcome, {{ current_session.full_name }}</h1>
-<p class="muted">Role: <strong>{{ current_session.role }}</strong> &middot; MFA:
-  {% if current_session.mfa_verified %}<span class="badge badge-ok">Verified</span>{% else %}<span class="badge badge-info">Optional (Customer)</span>{% endif %}
-</p>
-
-{% if current_session.role == 'customer' %}
-  <div class="card">
-    <h2>My Encrypted Profile</h2>
-    {% if stats.customer %}
-      <table>
-        <tr><th>Full Name</th><td>{{ stats.customer.full_name }}</td></tr>
-        <tr><th>CNIC</th><td>{{ stats.customer.cnic }} <span class="badge badge-ok">AES-256-GCM decrypted</span></td></tr>
-        <tr><th>Phone</th><td>{{ stats.customer.phone }}</td></tr>
-        <tr><th>Monthly Income</th><td>PKR {{ stats.customer.income_pkr }}</td></tr>
-        <tr><th>Repayment History</th><td>{{ stats.customer.repayment_history }}</td></tr>
-      </table>
+{% set role = current_session.role %}
+<section class="banner">
+  <small>{{ role|replace('_',' ') }} · {{ 'Two-factor login enabled' if current_session.totp_enabled else 'Two-factor login optional' }}</small>
+  <h1>Welcome, {{ current_session.full_name.split(" (")[0] }}</h1>
+  <div class="row-actions">
+    {% if role == 'customer' %}
+      {% if stats.customer %}<a class="btn" href="{{ url_for('main.loan_apply') }}">Apply for a loan</a>{% endif %}
+      {% if not current_session.totp_enabled %}<a class="btn secondary" href="{{ url_for('main.mfa_setup') }}">Set up two-factor login</a>{% endif %}
+    {% elif role == 'loan_officer' %}
+      <a class="btn" href="{{ url_for('main.loans_list', status='pending') }}">Review pending loans</a>
+      <a class="btn secondary" href="{{ url_for('main.customer_new') }}">Add customer</a>
     {% else %}
-      <p class="muted">No customer profile linked yet.</p>
+      <a class="btn" href="{{ url_for('main.audit_view') }}">View audit trail</a>
+      {% if role == 'admin' %}<a class="btn secondary" href="{{ url_for('main.admin_users') }}">Manage users</a>{% endif %}
     {% endif %}
-    <p style="margin-top:14px;">
-      <a class="btn" href="{{ url_for('main.loan_apply') }}">Apply for a Loan</a>
-      <a class="btn btn-sm" style="background:#334155;" href="{{ url_for('main.mfa_setup') }}">Set Up 2FA</a>
-    </p>
   </div>
-
+</section>
+{% if role == 'customer' %}
   <div class="card">
     <h2>My Loans</h2>
     {% if stats.loans %}
@@ -49,14 +42,59 @@
       <p class="muted">You have not applied for any loans yet.</p>
     {% endif %}
   </div>
+  <div class="card">
+    <h2>My profile</h2>
+    {% if stats.customer %}
+      <table>
+        <tr><th>Full Name</th><td>{{ stats.customer.full_name }}</td></tr>
+        <tr><th>CNIC</th><td>{{ stats.customer.cnic }} <span class="badge badge-ok">Decrypted</span></td></tr>
+        <tr><th>Phone</th><td>{{ stats.customer.phone }}</td></tr>
+        <tr><th>Monthly Income</th><td>PKR {{ stats.customer.income_pkr }}</td></tr>
+        <tr><th>Repayment History</th><td>{{ stats.customer.repayment_history }}</td></tr>
+      </table>
+    {% else %}
+      <p class="muted">No customer profile linked yet.</p>
+    {% endif %}
+  </div>
 {% else %}
   <div class="grid">
-    <div class="stat"><div class="label">Total Customers</div><div class="value">{{ stats.total_customers }}</div></div>
-    <div class="stat"><div class="label">Pending Loans</div><div class="value">{{ stats.pending_loans }}</div></div>
-    <div class="stat"><div class="label">Approved Loans</div><div class="value">{{ stats.approved_loans }}</div></div>
-    <div class="stat"><div class="label">Rejected Loans</div><div class="value">{{ stats.rejected_loans }}</div></div>
+    {% for key, label in [('total_customers','Customers'), ('pending_loans','Pending loans'), ('approved_loans','Approved loans'), ('rejected_loans','Rejected loans')] %}
+      {% if role != 'admin' %}
+        <a class="stat" href="{{ url_for('main.customers_list') if loop.first else url_for('main.loans_list', status=key.split('_')[0]) }}">
+      {% else %}
+        <div class="stat">
+      {% endif %}
+        <div class="label">{{ label }}</div><div class="value">{{ stats[key] }}</div>
+      {% if role != 'admin' %}</a>{% else %}</div>{% endif %}
+    {% endfor %}
   </div>
 
+  {% if stats.queue is defined %}
+  <div class="card">
+    <div class="heading">
+      <h2>Awaiting review</h2>
+      <a href="{{ url_for('main.loans_list', status='pending') }}">View all pending →</a>
+    </div>
+    {% if stats.queue %}
+      <table>
+        <thead><tr><th>Customer</th><th>Amount (PKR)</th><th>Tenure</th><th>Purpose</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for loan in stats.queue %}
+            <tr>
+              <td>{{ loan.full_name }}</td>
+              <td>{{ "{:,}".format(loan.amount_pkr) }}</td>
+              <td>{{ loan.tenure_months }} mo</td>
+              <td>{{ loan.purpose }}</td>
+              <td><a href="{{ url_for('main.loans_list', status='pending', _anchor='loan-' ~ loan.id) }}">Review #{{ loan.id }}</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No applications are waiting for review.</p>
+    {% endif %}
+  </div>
+  {% endif %}
   {% if stats.chain is defined %}
   <div class="card">
     <h2>Audit Log Integrity</h2>
@@ -67,6 +105,17 @@
       <span class="badge badge-bad">TAMPERING DETECTED</span>
       <ul>{% for e in stats.chain.errors %}<li style="color:#b91c1c;">{{ e }}</li>{% endfor %}</ul>
     {% endif %}
+  </div>
+  <div class="card">
+    <h2>Recent activity</h2>
+    <table>
+      <thead><tr><th>Time (UTC)</th><th>User</th><th>Event</th></tr></thead>
+      <tbody>
+        {% for event in stats.recent_audit %}
+          <tr><td>{{ event.timestamp }}</td><td>{{ event.actor_username }}</td><td>{{ event.action|replace('_',' ')|capitalize }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
   {% endif %}
 {% endif %}

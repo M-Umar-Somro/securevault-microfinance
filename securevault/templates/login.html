@@ -1,20 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Sign In — SecureVault{% endblock %}
+{% block title %}Sign in — SecureVault{% endblock %}
 {% block content %}
-<div class="card" style="max-width:440px;margin:40px auto;">
-  <h1>Sign In to SecureVault</h1>
-  <p class="muted">Internal portal for staff &amp; customers. Protected by Argon2id, TOTP MFA, and TLS.</p>
-  <form method="post" action="{{ url_for('main.login') }}">
-    <label for="username">Username</label>
-    <input id="username" name="username" type="text" autocomplete="username" required autofocus>
-
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
-
-    <button class="btn" type="submit" style="width:100%;">Sign In</button>
-  </form>
-  <p class="muted" style="margin-top:16px;font-size:0.8rem;">
-    Security controls active: 5-attempt lockout (15m), per-IP rate limiting, mandatory TOTP for staff.
-  </p>
-</div>
+<h1>Sign in to SecureVault</h1>
+<p class="intro">Access your microfinance account.</p>
+<form method="post" action="{{ url_for('main.login') }}">
+  <label for="username">Username</label>
+  <div class="field">
+    <svg aria-hidden="true"><circle cx="10" cy="6" r="3.5"/><path d="M3 18v-1a7 5 0 0 1 14 0v1"/></svg>
+    <input id="username" name="username" autocomplete="username" value="{{ request.form.get('username', '') }}" placeholder="Enter your username" required>
+  </div>
+  <label for="password">Password</label>
+  <div class="field">
+    <svg aria-hidden="true"><rect x="3" y="8" width="14" height="10" rx="2"/><path d="M6 8V6a4 4 0 0 1 8 0v2M10 12v2"/></svg>
+    <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+    <button hidden id="reveal" type="button" aria-label="Show password">
+      <svg aria-hidden="true"><path d="M1 10Q10-4 19 10Q10 24 1 10Z"/><circle cx="10" cy="10" r="3"/><path class="slash" d="M2 2L18 18"/></svg>
+    </button>
+  </div>
+  <button class="btn" type="submit">Sign in <svg aria-hidden="true"><path d="M2 10H17M11 4L17 10 11 16"/></svg></button>
+</form>
+<details>
+  <summary>Need help signing in?</summary>
+  <p>Customers can contact their loan officer for account help. Staff should contact IT. After five failed attempts, wait 15 minutes before trying again.</p>
+</details>
 {% endblock %}

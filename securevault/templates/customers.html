@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Customers — SecureVault{% endblock %}
 {% block content %}
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+<div class="heading">
   <h1 style="margin:0;">Customer Records</h1>
   {% if can_create %}
     <a class="btn" href="{{ url_for('main.customer_new') }}">+ Onboard Customer</a>
@@ -15,7 +15,7 @@
       <strong>Auditor View (Data Minimisation):</strong> Sensitive PII (CNIC, income, repayment history) stays encrypted and masked to preserve customer confidentiality while keeping records auditable.
     {% endif %}
   </p>
-  <table>
+  <table data-search="Search customers">
     <thead>
       <tr><th>ID</th><th>Full Name</th><th>CNIC</th><th>Income</th><th>Created</th><th>Action</th></tr>
     </thead>

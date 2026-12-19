@@ -31,7 +31,15 @@
       <tr>
         <td>{{ s.username }}</td>
         <td>{{ s.role }}</td>
-        <td>{% if s.mfa_verified %}<span class="badge badge-ok">Yes</span>{% else %}<span class="badge badge-warn">Pending</span>{% endif %}</td>
+        <td>
+          {% if s.mfa_verified %}
+            <span class="badge badge-ok">Yes</span>
+          {% elif s.role in staff_roles or s.totp_enabled %}
+            <span class="badge badge-warn">Pending</span>
+          {% else %}
+            <span class="badge badge-info">Off (Customer)</span>
+          {% endif %}
+        </td>
         <td><code>{{ s.ip_address }}</code></td>
         <td>{{ s.created_at }}</td>
         <td>{{ s.last_seen_at }}</td>

@@ -3,7 +3,13 @@
 {% block content %}
 <h1>Welcome, {{ current_session.full_name }}</h1>
 <p class="muted">Role: <strong>{{ current_session.role }}</strong> &middot; MFA:
-  {% if current_session.mfa_verified %}<span class="badge badge-ok">Verified</span>{% else %}<span class="badge badge-info">Optional (Customer)</span>{% endif %}
+  {% if current_session.mfa_verified %}
+    <span class="badge badge-ok">Verified</span>
+  {% elif current_session.totp_enabled %}
+    <span class="badge badge-warn">Required</span>
+  {% else %}
+    <span class="badge badge-info">Optional (Off)</span>
+  {% endif %}
 </p>
 
 {% if current_session.role == 'customer' %}
@@ -22,7 +28,11 @@
     {% endif %}
     <p style="margin-top:14px;">
       <a class="btn" href="{{ url_for('main.loan_apply') }}">Apply for a Loan</a>
-      <a class="btn btn-sm" style="background:#334155;" href="{{ url_for('main.mfa_setup') }}">Set Up 2FA</a>
+      {% if current_session.totp_enabled %}
+        <span class="badge badge-ok" style="margin-left:8px;padding:6px 10px;">2FA Enabled</span>
+      {% else %}
+        <a class="btn btn-sm" style="background:#334155;" href="{{ url_for('main.mfa_setup') }}">Set Up 2FA</a>
+      {% endif %}
     </p>
   </div>
 

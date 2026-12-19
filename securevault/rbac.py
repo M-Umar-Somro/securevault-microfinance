@@ -66,7 +66,7 @@ def has_permission(role: str | None, permission: str) -> bool:
 
 
 def login_required(fn):
-    """Require an authenticated session (and completed MFA for staff)."""
+    """Require an authenticated session (and completed MFA for staff or MFA-enrolled customers)."""
     @wraps(fn)
     def wrapper(*args, **kwargs):
         sess = getattr(g, "session", None)
@@ -74,8 +74,10 @@ def login_required(fn):
             flash("Please sign in to continue.", "warning")
             return redirect(url_for("main.login", next=request.path))
         is_staff = sess["role"] in current_app.config["STAFF_ROLES"]
-        if is_staff and not sess["mfa_verified"]:
-            return redirect(url_for("main.mfa_challenge"))
+        needs_mfa = is_staff or bool(sess["totp_enabled"])
+        if needs_mfa and not sess["mfa_verified"]:
+            target = "main.mfa_challenge" if sess["totp_enabled"] else "main.mfa_setup"
+            return redirect(url_for(target))
         return fn(*args, **kwargs)
     return wrapper
 

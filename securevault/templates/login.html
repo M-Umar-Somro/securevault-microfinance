@@ -5,6 +5,7 @@
   <h1>Sign In to SecureVault</h1>
   <p class="muted">Internal portal for staff &amp; customers. Protected by Argon2id, TOTP MFA, and TLS.</p>
   <form method="post" action="{{ url_for('main.login') }}">
+    <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
     <label for="username">Username</label>
     <input id="username" name="username" type="text" autocomplete="username" required autofocus>
 

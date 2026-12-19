@@ -3,7 +3,9 @@
 {% block content %}
 <h1>Loan Decision Cryptographic Verification (#{{ loan.id }})</h1>
 <div class="card">
-  {% if result.valid %}
+  {% if not result.signed %}
+    <div class="flash flash-info"><strong>PENDING DECISION:</strong> {{ result.reason }}</div>
+  {% elif result.valid %}
     <div class="flash flash-success"><strong>VALID ED25519 SIGNATURE:</strong> {{ result.reason }}</div>
   {% else %}
     <div class="flash flash-danger"><strong>INTEGRITY FAILURE:</strong> {{ result.reason }}</div>

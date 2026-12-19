@@ -9,7 +9,7 @@ Why Ed25519 here instead of HMAC?
     sub-millisecond signing/verification.
 """
 from __future__ import annotations
-
+ 
 from securevault.crypto import KeyStore, verify_with_public_key
 
 

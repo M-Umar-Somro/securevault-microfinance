@@ -49,7 +49,11 @@
               <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
               <input type="text" name="notes" placeholder="Decision note" style="margin-bottom:6px;padding:4px 6px;font-size:0.8rem;">
               {% if l.amount_pkr >= step_up_threshold %}
-                <input type="text" name="step_up_totp" placeholder="TOTP (if >5m old)" maxlength="6" style="margin-bottom:6px;padding:4px 6px;font-size:0.8rem;">
+                {% if step_up_needed %}
+                  <input type="text" name="step_up_totp" placeholder="Fresh 6-digit TOTP required" maxlength="6" required style="margin-bottom:6px;padding:4px 6px;font-size:0.8rem;">
+                {% else %}
+                  <div class="muted" style="font-size:0.75rem;margin-bottom:4px;">Step-up MFA active (&le;5m)</div>
+                {% endif %}
               {% endif %}
               <div class="row-actions">
                 <button class="btn btn-sm btn-ok" name="decision" value="approved" type="submit">Approve</button>

@@ -9,11 +9,11 @@ Key security controls:
      - Per-account lockout after 5 failed attempts (15-minute cooldown).
      - Per-IP rate limit (20 attempts/minute across all accounts).
      - Generic error message ("Invalid username or password") prevents user enumeration.
-  3. Multi-Factor Authentication (RFC 6238 TOTP):
-     - Mandatory for all staff roles at login (once per 8-hour shift).
-     - Step-up MFA for high-value loan decisions (>= 200,000 PKR) if last MFA > 5 min ago.
-     - Optional/recommended for customers; required when submitting a loan if enrolled.
-     - TOTP secrets are encrypted at rest with AES-256-GCM.
+    # 3. Multi-Factor Authentication (RFC 6238 TOTP):
+    #    - Mandatory for all staff roles at login (once per 8-hour shift).
+    #    - Step-up MFA for high-value loan decisions (>= 200,000 PKR) if last MFA > 5 min ago.
+    #    - Optional/recommended for customers; mandatory at login once enrolled.
+    #    - TOTP secrets are encrypted at rest with AES-256-GCM.
   4. Signed, server-backed session cookies:
      - Cookie format: `<session_id>.<hmac_sha256_tag>`
      - Tampering with the cookie fails HMAC verification BEFORE touching the DB
@@ -34,7 +34,7 @@ import pyotp
 import qrcode
 import qrcode.image.svg
 from argon2 import PasswordHasher, Type
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from securevault.audit import log_event, utc_now_iso
 from securevault.config import Config
@@ -67,7 +67,7 @@ def hash_password(password: str, keystore, cfg: dict | type = Config) -> str:
 def verify_password(stored_hash: str, password: str, keystore, cfg: dict | type = Config) -> bool:
     try:
         return _build_hasher(cfg).verify(stored_hash, _peppered(password, keystore))
-    except VerifyMismatchError:
+    except (VerifyMismatchError, InvalidHashError, VerificationError):
         return False
 
 
@@ -150,7 +150,13 @@ def record_failed_login(conn, user_row, keystore, ip_address: str, cfg: dict | t
     """Increment failed_attempts; lock account if threshold reached. Returns True if newly locked."""
     max_fails = cfg.get("MAX_FAILED_LOGINS", 5) if isinstance(cfg, dict) else cfg.MAX_FAILED_LOGINS
     lock_mins = cfg.get("LOCKOUT_MINUTES", 15) if isinstance(cfg, dict) else cfg.LOCKOUT_MINUTES
-    new_count = user_row["failed_attempts"] + 1
+    # If a previous temporary lockout has already expired, start counting fresh
+    # so the user is not immediately re-locked on a single typo.
+    base_count = user_row["failed_attempts"]
+    locked_until_prev = _parse_iso(user_row["locked_until"])
+    if locked_until_prev and datetime.now(timezone.utc) >= locked_until_prev:
+        base_count = 0
+    new_count = base_count + 1
     locked_until = None
     newly_locked = False
     if new_count >= max_fails:
@@ -172,6 +178,57 @@ def record_failed_login(conn, user_row, keystore, ip_address: str, cfg: dict | t
         target_type="user",
         target_id=user_row["id"],
         details=f"Failed password attempt #{new_count}" + (f"; locked for {lock_mins}m" if newly_locked else ""),
+        ip_address=ip_address,
+        commit=True,
+    )
+    return newly_locked
+
+
+def record_failed_mfa(
+    conn,
+    user_row,
+    keystore,
+    ip_address: str,
+    cfg: dict | type = Config,
+    *,
+    session_id: str | None = None,
+    revoke_on_lock: bool = False,
+    context: str = "TOTP 2FA",
+) -> bool:
+    """Increment failed_attempts on invalid MFA code; lock account after threshold."""
+    max_fails = cfg.get("MAX_FAILED_MFA", 5) if isinstance(cfg, dict) else cfg.MAX_FAILED_MFA
+    lock_mins = cfg.get("LOCKOUT_MINUTES", 15) if isinstance(cfg, dict) else cfg.LOCKOUT_MINUTES
+    base_count = user_row["failed_attempts"]
+    locked_until_prev = _parse_iso(user_row["locked_until"])
+    if locked_until_prev and datetime.now(timezone.utc) >= locked_until_prev:
+        base_count = 0
+    new_count = base_count + 1
+    locked_until = None
+    newly_locked = False
+    if new_count >= max_fails:
+        locked_until = (datetime.now(timezone.utc) + timedelta(minutes=lock_mins)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        newly_locked = True
+    conn.execute(
+        "UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?",
+        (new_count, locked_until, user_row["id"]),
+    )
+    if newly_locked and revoke_on_lock and session_id:
+        conn.execute("UPDATE sessions SET revoked = 1 WHERE session_id = ?", (session_id,))
+    log_event(
+        conn,
+        keystore,
+        actor_user_id=user_row["id"],
+        actor_username=user_row["username"],
+        actor_role=user_row["role"],
+        action="ACCOUNT_LOCKED" if newly_locked else "MFA_FAILED",
+        target_type="user",
+        target_id=user_row["id"],
+        details=(
+            f"Failed {context} attempt #{new_count}"
+            + (f"; locked for {lock_mins}m" if newly_locked else "")
+        ),
         ip_address=ip_address,
         commit=True,
     )
@@ -246,6 +303,25 @@ def create_session(
     return make_session_cookie(sid, keystore), csrf
 
 
+def is_session_within_timeouts(session_row, cfg: dict | type = Config, now: datetime | None = None) -> bool:
+    """Check whether a non-revoked session is still within its idle/absolute/preauth timeout."""
+    now = now or datetime.now(timezone.utc)
+    created = _parse_iso(session_row["created_at"])
+    last_seen = _parse_iso(session_row["last_seen_at"])
+    if not created or not last_seen:
+        return False
+
+    get = (lambda k, d: cfg.get(k, d)) if isinstance(cfg, dict) else (lambda k, d: getattr(cfg, k, d))
+    is_staff = session_row["role"] in get("STAFF_ROLES", Config.STAFF_ROLES)
+    requires_mfa = is_staff or bool(session_row["totp_enabled"])
+
+    if not session_row["mfa_verified"] and requires_mfa:
+        return (now - created) <= timedelta(minutes=get("PREAUTH_TIMEOUT_MIN", 5))
+    idle_min = get("STAFF_IDLE_TIMEOUT_MIN", 15) if is_staff else get("CUSTOMER_IDLE_TIMEOUT_MIN", 10)
+    abs_hrs = get("STAFF_ABSOLUTE_TIMEOUT_HOURS", 8) if is_staff else get("CUSTOMER_ABSOLUTE_TIMEOUT_HOURS", 2)
+    return (now - last_seen) <= timedelta(minutes=idle_min) and (now - created) <= timedelta(hours=abs_hrs)
+
+
 def load_active_session(conn, session_id: str, cfg: dict | type = Config):
     """Fetch a non-revoked, non-expired session and refresh `last_seen_at`."""
     row = conn.execute(
@@ -260,24 +336,9 @@ def load_active_session(conn, session_id: str, cfg: dict | type = Config):
     if not row:
         return None
 
-    now = datetime.now(timezone.utc)
-    created = _parse_iso(row["created_at"])
-    last_seen = _parse_iso(row["last_seen_at"])
-
-    get = (lambda k, d: cfg.get(k, d)) if isinstance(cfg, dict) else (lambda k, d: getattr(cfg, k, d))
-    is_staff = row["role"] in get("STAFF_ROLES", Config.STAFF_ROLES)
-
-    if not row["mfa_verified"] and is_staff:
-        # Pre-auth session waiting for TOTP expires quickly
-        if now - created > timedelta(minutes=get("PREAUTH_TIMEOUT_MIN", 5)):
-            revoke_session(conn, session_id)
-            return None
-    else:
-        idle_min = get("STAFF_IDLE_TIMEOUT_MIN", 15) if is_staff else get("CUSTOMER_IDLE_TIMEOUT_MIN", 10)
-        abs_hrs = get("STAFF_ABSOLUTE_TIMEOUT_HOURS", 8) if is_staff else get("CUSTOMER_ABSOLUTE_TIMEOUT_HOURS", 2)
-        if now - last_seen > timedelta(minutes=idle_min) or now - created > timedelta(hours=abs_hrs):
-            revoke_session(conn, session_id)
-            return None
+    if not is_session_within_timeouts(row, cfg):
+        revoke_session(conn, session_id)
+        return None
 
     conn.execute(
         "UPDATE sessions SET last_seen_at = ? WHERE session_id = ?",

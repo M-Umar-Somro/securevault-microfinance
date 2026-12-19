@@ -17,7 +17,14 @@
         <td><span class="badge badge-info">{{ u.role }}</span></td>
         <td>{% if u.totp_enabled %}<span class="badge badge-ok">Enrolled</span>{% else %}<span class="badge badge-warn">Off</span>{% endif %}</td>
         <td>{{ u.failed_attempts }}</td>
-        <td>{% if u.locked_until %}<span class="badge badge-bad">Until {{ u.locked_until }}</span>{% else %}<span class="muted">None</span>{% endif %}</td>
+        <td>
+          {% set ls = lock_states[u.id] %}
+          {% if ls[0] %}
+            <span class="badge badge-bad">Locked (~{{ ls[1] }}m, until {{ u.locked_until }})</span>
+          {% else %}
+            <span class="muted">None</span>
+          {% endif %}
+        </td>
         <td class="row-actions">
           <form method="post" style="margin:0;">
             <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">

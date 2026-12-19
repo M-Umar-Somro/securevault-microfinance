@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
 GENESIS_HASH = "0" * 64
+_AUDIT_LOCK = threading.Lock()
 
 
 def utc_now_iso() -> str:
@@ -69,53 +71,54 @@ def log_event(
     ip_address: str | None = None,
     commit: bool = True,
 ) -> int:
-    """Append a signed entry to the hash-chained audit log."""
-    row = conn.execute(
-        "SELECT entry_hash FROM audit_log ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-    prev_hash = row["entry_hash"] if row else GENESIS_HASH
-    ts = utc_now_iso()
-    target_id_str = str(target_id) if target_id is not None else None
+    """Append a signed entry to the hash-chained audit log (thread-safe)."""
+    with _AUDIT_LOCK:
+        row = conn.execute(
+            "SELECT entry_hash FROM audit_log ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        prev_hash = row["entry_hash"] if row else GENESIS_HASH
+        ts = utc_now_iso()
+        target_id_str = str(target_id) if target_id is not None else None
 
-    canonical = _canonical_entry(
-        timestamp=ts,
-        actor_user_id=actor_user_id,
-        actor_username=actor_username,
-        actor_role=actor_role,
-        action=action,
-        target_type=target_type,
-        target_id=target_id_str,
-        details=details,
-        ip_address=ip_address,
-        prev_hash=prev_hash,
-    )
-    entry_hash = keystore.mac("audit_hmac", canonical)
+        canonical = _canonical_entry(
+            timestamp=ts,
+            actor_user_id=actor_user_id,
+            actor_username=actor_username,
+            actor_role=actor_role,
+            action=action,
+            target_type=target_type,
+            target_id=target_id_str,
+            details=details,
+            ip_address=ip_address,
+            prev_hash=prev_hash,
+        )
+        entry_hash = keystore.mac("audit_hmac", canonical)
 
-    cur = conn.execute(
-        """
-        INSERT INTO audit_log
-            (timestamp, actor_user_id, actor_username, actor_role,
-             action, target_type, target_id, details, ip_address,
-             prev_hash, entry_hash)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            ts,
-            actor_user_id,
-            actor_username,
-            actor_role,
-            action,
-            target_type,
-            target_id_str,
-            details,
-            ip_address,
-            prev_hash,
-            entry_hash,
-        ),
-    )
-    if commit:
-        conn.commit()
-    return cur.lastrowid
+        cur = conn.execute(
+            """
+            INSERT INTO audit_log
+                (timestamp, actor_user_id, actor_username, actor_role,
+                 action, target_type, target_id, details, ip_address,
+                 prev_hash, entry_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                ts,
+                actor_user_id,
+                actor_username,
+                actor_role,
+                action,
+                target_type,
+                target_id_str,
+                details,
+                ip_address,
+                prev_hash,
+                entry_hash,
+            ),
+        )
+        if commit:
+            conn.commit()
+        return cur.lastrowid
 
 
 def verify_audit_chain(conn: sqlite3.Connection, keystore) -> dict:

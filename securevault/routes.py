@@ -22,9 +22,11 @@ from securevault.auth import (
     create_session,
     generate_totp_secret,
     is_account_locked,
+    is_session_within_timeouts,
     is_step_up_fresh,
     mark_session_mfa_verified,
     record_failed_login,
+    record_failed_mfa,
     record_ip_attempt,
     reset_failed_logins,
     revoke_session,
@@ -55,6 +57,13 @@ def _set_session_cookie(resp: Response, cookie_val: str) -> Response:
         path="/",
     )
     return resp
+
+
+def _safe_next_url(raw: str | None) -> str:
+    """Allow only local relative redirects (prevents open-redirect attacks)."""
+    if raw and raw.startswith("/") and not raw.startswith("//") and "\\" not in raw:
+        return raw
+    return url_for("main.dashboard")
 
 
 # ------------------------------------------------------------------ Index
@@ -91,6 +100,10 @@ def login():
 
     user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
     if not user or not user["is_active"]:
+        # Equalize Argon2id response timing to reduce username-enumeration side channel
+        dummy_hash = getattr(current_app, "dummy_password_hash", None)
+        if dummy_hash:
+            verify_password(dummy_hash, password, ks, current_app.config)
         log_event(
             db, ks,
             actor_user_id=None, actor_username=username or "(blank)",
@@ -125,11 +138,13 @@ def login():
     is_staff = user["role"] in current_app.config["STAFF_ROLES"]
     needs_mfa = is_staff or bool(user["totp_enabled"])
 
+    # Always store mfa_verified=False until the user ACTUALLY completes TOTP.
+    # (Previously `not needs_mfa` falsely marked password-only customers as "MFA Verified".)
     cookie_val, _ = create_session(
         db, ks,
         user_id=user["id"],
         role=user["role"],
-        mfa_verified=not needs_mfa,
+        mfa_verified=False,
         ip_address=ip,
         user_agent=request.headers.get("User-Agent"),
     )
@@ -138,14 +153,15 @@ def login():
         actor_user_id=user["id"], actor_username=user["username"],
         actor_role=user["role"], action="LOGIN_PASSWORD_OK",
         target_type="user", target_id=user["id"],
-        details="Password verified" + ("; MFA challenge required" if needs_mfa else "; session active"),
+        details="Password verified" + ("; MFA challenge required" if needs_mfa else "; password-only customer session"),
         ip_address=ip,
     )
 
+    next_url = _safe_next_url(request.form.get("next") or request.args.get("next"))
     if needs_mfa:
         target = url_for("main.mfa_challenge") if user["totp_enabled"] else url_for("main.mfa_setup")
     else:
-        target = url_for("main.dashboard")
+        target = next_url
 
     resp = redirect(target)
     return _set_session_cookie(resp, cookie_val)
@@ -161,31 +177,69 @@ def mfa_challenge():
     db = get_db()
     ks = current_app.keystore
     user = db.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+    if not user or not user["is_active"]:
+        return redirect(url_for("main.login"))
     if not user["totp_enabled"]:
         return redirect(url_for("main.mfa_setup"))
 
+    locked, mins = is_account_locked(user)
+    if locked:
+        revoke_session(db, sess["session_id"])
+        resp = redirect(url_for("main.login"))
+        resp.delete_cookie(current_app.config["AUTH_COOKIE_NAME"])
+        flash(f"Account temporarily locked due to failed attempts. Try again in ~{mins} minute(s).", "danger")
+        return resp
+
     if request.method == "POST":
+        ip = request.remote_addr or "unknown"
+        if not check_ip_rate_limit(db, ip, current_app.config["LOGIN_RATE_LIMIT_PER_MIN"]):
+            log_event(
+                db, ks,
+                actor_user_id=user["id"], actor_username=user["username"],
+                actor_role=user["role"], action="RATE_LIMIT_BLOCKED",
+                details="Exceeded per-IP rate limit on /mfa", ip_address=ip,
+            )
+            flash("Too many attempts from your IP. Please wait 1 minute.", "danger")
+            return render_template("mfa.html"), 429
+        record_ip_attempt(db, ip)
+
         code = request.form.get("code", "")
-        secret = ks.decrypt_field(user["totp_secret_enc"], f"users:{user['id']}:totp_secret")
+        try:
+            secret = ks.decrypt_field(user["totp_secret_enc"], f"users:{user['id']}:totp_secret")
+        except DecryptionError:
+            log_event(
+                db, ks,
+                actor_user_id=user["id"], actor_username=user["username"],
+                actor_role=user["role"], action="DECRYPTION_TAMPER_DETECTED",
+                target_type="user", target_id=user["id"],
+                details="AES-256-GCM verification failed while decrypting TOTP secret on /mfa",
+                ip_address=ip,
+            )
+            flash("SECURITY ALERT: Authenticator secret integrity check failed. Contact IT Operations.", "danger")
+            return render_template("mfa.html"), 500
+
         if verify_totp_code(secret, code, current_app.config["TOTP_VALID_WINDOW"]):
+            reset_failed_logins(db, user["id"])
             mark_session_mfa_verified(db, sess["session_id"])
             log_event(
                 db, ks,
                 actor_user_id=user["id"], actor_username=user["username"],
                 actor_role=user["role"], action="MFA_VERIFIED",
                 target_type="user", target_id=user["id"],
-                details="TOTP 2FA succeeded", ip_address=request.remote_addr,
+                details="TOTP 2FA succeeded", ip_address=ip,
             )
             flash("Multi-factor authentication verified.", "success")
             return redirect(url_for("main.dashboard"))
 
-        log_event(
-            db, ks,
-            actor_user_id=user["id"], actor_username=user["username"],
-            actor_role=user["role"], action="MFA_FAILED",
-            target_type="user", target_id=user["id"],
-            details="Invalid 6-digit TOTP code", ip_address=request.remote_addr,
+        newly_locked = record_failed_mfa(
+            db, user, ks, ip, current_app.config,
+            session_id=sess["session_id"], revoke_on_lock=True, context="TOTP 2FA",
         )
+        if newly_locked:
+            resp = redirect(url_for("main.login"))
+            resp.delete_cookie(current_app.config["AUTH_COOKIE_NAME"])
+            flash("Too many failed MFA attempts. Account locked for 15 minutes.", "danger")
+            return resp
         flash("Invalid 6-digit authenticator code. Try again.", "danger")
         return render_template("mfa.html"), 401
 
@@ -202,9 +256,40 @@ def mfa_setup():
     db = get_db()
     ks = current_app.keystore
     user = db.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+    if not user or not user["is_active"]:
+        return redirect(url_for("main.login"))
+
+    # CRITICAL SECURITY FIX: Never expose an already-enrolled user's TOTP secret/QR code.
+    # Doing so allowed anyone with a password-only pre-auth session to bypass 2FA completely.
+    if user["totp_enabled"]:
+        if not sess["mfa_verified"]:
+            log_event(
+                db, ks,
+                actor_user_id=user["id"], actor_username=user["username"],
+                actor_role=user["role"], action="ACCESS_DENIED",
+                target_type="endpoint", target_id="/mfa/setup",
+                details="Blocked attempt to view TOTP secret on enrolled account before MFA verification",
+                ip_address=request.remote_addr,
+            )
+            flash("Authenticator is already enrolled. Enter your 6-digit code to continue.", "warning")
+            return redirect(url_for("main.mfa_challenge"))
+        flash("Two-factor authentication is already enabled on your account.", "info")
+        return redirect(url_for("main.dashboard"))
 
     if user["totp_secret_enc"]:
-        secret = ks.decrypt_field(user["totp_secret_enc"], f"users:{user['id']}:totp_secret")
+        try:
+            secret = ks.decrypt_field(user["totp_secret_enc"], f"users:{user['id']}:totp_secret")
+        except DecryptionError:
+            log_event(
+                db, ks,
+                actor_user_id=user["id"], actor_username=user["username"],
+                actor_role=user["role"], action="DECRYPTION_TAMPER_DETECTED",
+                target_type="user", target_id=user["id"],
+                details="AES-256-GCM verification failed while decrypting pending TOTP secret",
+                ip_address=request.remote_addr,
+            )
+            flash("SECURITY ALERT: Pending authenticator secret integrity check failed.", "danger")
+            return redirect(url_for("main.dashboard"))
     else:
         secret = generate_totp_secret()
         db.execute(
@@ -228,6 +313,8 @@ def mfa_setup():
             flash("Authenticator enrolled and verified!", "success")
             return redirect(url_for("main.dashboard"))
         flash("Code did not match. Scan the QR code and enter the current 6-digit code.", "danger")
+        qr_svg = totp_qr_svg(user["username"], secret)
+        return render_template("mfa_setup.html", secret=secret, qr_svg=qr_svg), 401
 
     qr_svg = totp_qr_svg(user["username"], secret)
     return render_template("mfa_setup.html", secret=secret, qr_svg=qr_svg)
@@ -267,7 +354,21 @@ def dashboard():
         loans = db.execute(
             "SELECT * FROM loans WHERE customer_id = ? ORDER BY id DESC", (cust["id"],)
         ).fetchall() if cust else []
-        stats = {"customer": decrypt_customer_row(cust, ks) if cust else None, "loans": loans}
+        customer_data = None
+        if cust:
+            try:
+                customer_data = decrypt_customer_row(cust, ks)
+            except DecryptionError:
+                log_event(
+                    db, ks,
+                    actor_user_id=sess["user_id"], actor_username=sess["username"],
+                    actor_role=sess["role"], action="DECRYPTION_TAMPER_DETECTED",
+                    target_type="customer", target_id=cust["id"],
+                    details="AES-256-GCM tag/AAD verification failed on customer dashboard",
+                    ip_address=request.remote_addr,
+                )
+                flash("SECURITY ALERT: Your profile failed its AES-GCM integrity check. Please contact support.", "danger")
+        stats = {"customer": customer_data, "loans": loans}
     else:
         stats["total_customers"] = db.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
         stats["pending_loans"] = db.execute("SELECT COUNT(*) FROM loans WHERE status = 'pending'").fetchone()[0]
@@ -375,6 +476,21 @@ def customer_new():
             flash("All customer fields are required.", "danger")
             return render_template("customer_new.html"), 400
 
+        cnic_digits = "".join(ch for ch in cnic if ch.isdigit())
+        if len(cnic_digits) != 13:
+            flash("CNIC must contain 13 digits (e.g. 61101-1234567-1).", "danger")
+            return render_template("customer_new.html"), 400
+
+        try:
+            income_val = int(income)
+        except ValueError:
+            flash("Monthly income must be a valid number.", "danger")
+            return render_template("customer_new.html"), 400
+        if income_val < 1_000:
+            flash("Monthly income must be at least PKR 1,000.", "danger")
+            return render_template("customer_new.html"), 400
+        income = str(income_val)
+
         # Check duplicate CNIC via blind index (without decrypting existing rows!)
         idx = ks.blind_index(cnic)
         if db.execute("SELECT id FROM customers WHERE cnic_index = ?", (idx,)).fetchone():
@@ -449,6 +565,7 @@ def loans_list():
         abort(403)
 
     verifications = {r["id"]: verify_loan_row(r, ks) for r in rows}
+    step_up_needed = not is_step_up_fresh(sess, current_app.config["STEP_UP_WINDOW_MIN"])
     return render_template(
         "loans.html",
         loans=rows,
@@ -456,6 +573,7 @@ def loans_list():
         can_decide=has_permission(role, "loan:decide"),
         can_apply=has_permission(role, "loan:apply"),
         step_up_threshold=current_app.config["STEP_UP_AMOUNT_PKR"],
+        step_up_needed=step_up_needed,
     )
 
 
@@ -531,22 +649,46 @@ def loan_decide(loan_id: int):
         if not is_step_up_fresh(sess, current_app.config["STEP_UP_WINDOW_MIN"]):
             totp_code = request.form.get("step_up_totp", "")
             user = db.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
-            secret = ks.decrypt_field(user["totp_secret_enc"], f"users:{user['id']}:totp_secret")
-            if not verify_totp_code(secret, totp_code, current_app.config["TOTP_VALID_WINDOW"]):
+            try:
+                secret = ks.decrypt_field(user["totp_secret_enc"], f"users:{user['id']}:totp_secret")
+            except DecryptionError:
                 log_event(
                     db, ks,
                     actor_user_id=sess["user_id"], actor_username=sess["username"],
-                    actor_role=sess["role"], action="STEP_UP_MFA_REQUIRED",
-                    target_type="loan", target_id=loan_id,
-                    details=f"High-value loan (PKR {loan['amount_pkr']:,}) requires fresh TOTP",
+                    actor_role=sess["role"], action="DECRYPTION_TAMPER_DETECTED",
+                    target_type="user", target_id=sess["user_id"],
+                    details="AES-256-GCM verification failed during step-up MFA check",
                     ip_address=request.remote_addr,
                 )
+                flash("SECURITY ALERT: Authenticator secret integrity check failed.", "danger")
+                return redirect(url_for("main.loans_list"))
+            if not verify_totp_code(secret, totp_code, current_app.config["TOTP_VALID_WINDOW"]):
+                if totp_code.strip():
+                    newly_locked = record_failed_mfa(
+                        db, user, ks, request.remote_addr or "unknown", current_app.config,
+                        session_id=sess["session_id"], revoke_on_lock=True, context="step-up TOTP",
+                    )
+                    if newly_locked:
+                        resp = redirect(url_for("main.login"))
+                        resp.delete_cookie(current_app.config["AUTH_COOKIE_NAME"])
+                        flash("Too many failed step-up MFA attempts. Account locked for 15 minutes.", "danger")
+                        return resp
+                else:
+                    log_event(
+                        db, ks,
+                        actor_user_id=sess["user_id"], actor_username=sess["username"],
+                        actor_role=sess["role"], action="STEP_UP_MFA_REQUIRED",
+                        target_type="loan", target_id=loan_id,
+                        details=f"High-value loan (PKR {loan['amount_pkr']:,}) requires fresh TOTP",
+                        ip_address=request.remote_addr,
+                    )
                 flash(
                     f"Step-up MFA required: loan >= PKR {current_app.config['STEP_UP_AMOUNT_PKR']:,}. "
                     "Enter a fresh 6-digit TOTP code to sign this decision.",
                     "warning",
                 )
                 return redirect(url_for("main.loans_list"))
+            reset_failed_logins(db, user["id"])
             mark_session_mfa_verified(db, sess["session_id"])
 
     decided_at = utc_now_iso()
@@ -652,6 +794,7 @@ def admin_users():
             flash(f"Account '{target['username']}' unlocked.", "success")
         elif action == "revoke_sessions":
             db.execute("UPDATE sessions SET revoked = 1 WHERE user_id = ?", (target_id,))
+            db.commit()
             log_event(
                 db, ks,
                 actor_user_id=sess["user_id"], actor_username=sess["username"],
@@ -661,10 +804,13 @@ def admin_users():
                 ip_address=request.remote_addr,
             )
             flash(f"Revoked all active sessions for '{target['username']}'.", "info")
+        else:
+            flash("Unknown admin action.", "warning")
         return redirect(url_for("main.admin_users"))
 
     users = db.execute("SELECT * FROM users ORDER BY id ASC").fetchall()
-    return render_template("admin_users.html", users=users)
+    lock_states = {u["id"]: is_account_locked(u) for u in users}
+    return render_template("admin_users.html", users=users, lock_states=lock_states)
 
 
 @bp.route("/security-status")
@@ -673,14 +819,15 @@ def security_status():
     db = get_db()
     ks = current_app.keystore
     chain = verify_audit_chain(db, ks)
-    active_sessions = db.execute(
+    all_unrevoked = db.execute(
         """
-        SELECT s.*, u.username FROM sessions s
+        SELECT s.*, u.username, u.totp_enabled FROM sessions s
         JOIN users u ON u.id = s.user_id
-        WHERE s.revoked = 0
+        WHERE s.revoked = 0 AND u.is_active = 1
         ORDER BY s.last_seen_at DESC
         """
     ).fetchall()
+    active_sessions = [s for s in all_unrevoked if is_session_within_timeouts(s, current_app.config)]
     alerts = db.execute(
         """
         SELECT * FROM audit_log
@@ -697,4 +844,5 @@ def security_status():
         chain=chain,
         active_sessions=active_sessions,
         alerts=alerts,
+        staff_roles=current_app.config["STAFF_ROLES"],
     )

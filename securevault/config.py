@@ -27,14 +27,15 @@ class Config:
     ARGON2_PARALLELISM = 2
 
     PASSWORD_MIN_LENGTH = 12            # NIST SP 800-63B: length > complexity rules
-    MAX_FAILED_LOGINS = 5               # per-account lockout threshold
+    MAX_FAILED_LOGINS = 5               # per-account lockout threshold (password & MFA)
+    MAX_FAILED_MFA = 5                  # per-account TOTP lockout threshold
     LOCKOUT_MINUTES = 15                # temporary lockout (not permanent -> avoids DoS-by-lockout)
     LOGIN_RATE_LIMIT_PER_MIN = 20       # per source IP, across all usernames (password spraying)
 
     # MFA policy (security vs. usability trade-off):
     #   staff     -> TOTP mandatory at every login (once per shift session)
-    #   customers -> TOTP mandatory before submitting a loan application;
-    #                viewing status needs password only.
+    #   customers -> password-only login allowed for low friction; optional TOTP
+    #                enrolment available (mandatory at every login once enrolled).
     #   large loan decisions -> step-up: TOTP must be re-entered if the last
     #                MFA is older than STEP_UP_WINDOW_MIN.
     STAFF_ROLES = ("loan_officer", "auditor", "admin")
@@ -52,6 +53,8 @@ class Config:
     PREAUTH_TIMEOUT_MIN = 5             # password OK, waiting for TOTP
     AUTH_COOKIE_NAME = "sv_auth"        # SecureVault HMAC-signed auth session cookie
     SESSION_COOKIE_NAME = "sv_flash"    # Flask's own cookie (used ONLY for flash messages)
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
 
     # ------------------------------------------------------------------ #
     # Transport

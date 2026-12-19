@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Flask, current_app, g, render_template, request
 
 from securevault.audit import log_event
-from securevault.auth import load_active_session, parse_and_verify_session_cookie
+from securevault.auth import hash_password, load_active_session, parse_and_verify_session_cookie
 from securevault.config import Config
 from securevault.crypto import KeyStore
 from securevault.db import close_db, get_db, init_db
@@ -28,6 +28,11 @@ def create_app(config_override: dict | None = None) -> Flask:
     db_path = Path(app.config["DB_PATH"])
     app.keystore = KeyStore(key_dir).load()
     app.secret_key = app.keystore.key("session_hmac")
+    app.config["SESSION_COOKIE_SECURE"] = bool(
+        app.config.get("USE_TLS", False) and not app.config.get("TESTING", False)
+    )
+    # Pre-computed dummy Argon2id hash used to equalize timing on unknown usernames
+    app.dummy_password_hash = hash_password("dummy-timing-equalizer-2026!", app.keystore, app.config)
 
     init_db(db_path)
 

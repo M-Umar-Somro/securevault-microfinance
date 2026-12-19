@@ -221,3 +221,128 @@ def test_arp_spoof_detector_thresholds():
     spoof = dict(roam, **{"192.168.10.1": "de:ad:be:ef:00:01"})
     alerts = det.inspect_snapshot(spoof, now_ts=120.0)
     assert any(a["severity"] == "CRITICAL" and a["rule"] == "PROTECTED_HOST_MAC_CHANGE" for a in alerts)
+
+
+def test_mfa_setup_cannot_bypass_2fa_or_leak_secret(env):
+    app, secrets_map, db_path = env
+    client = app.test_client()
+
+    # Password-only pre-auth session for enrolled staff user
+    r = client.post("/login", data={"username": "officer1", "password": "OfficerVault!2026"})
+    assert r.status_code == 302 and "/mfa" in r.headers["Location"]
+
+    # Attempting to visit /mfa/setup before completing MFA MUST NOT leak secret
+    r_setup = client.get("/mfa/setup", follow_redirects=False)
+    assert r_setup.status_code == 302 and "/mfa" in r_setup.headers["Location"]
+    assert secrets_map["officer1"] not in r_setup.get_data(as_text=True)
+
+    # Even after completing MFA, /mfa/setup must not re-reveal the secret
+    csrf = _get_latest_csrf(db_path)
+    code = pyotp.TOTP(secrets_map["officer1"]).now()
+    assert client.post("/mfa", data={"csrf_token": csrf, "code": code}).status_code == 302
+    r_setup_after = client.get("/mfa/setup", follow_redirects=False)
+    assert r_setup_after.status_code == 302 and "/dashboard" in r_setup_after.headers["Location"]
+
+
+def test_enrolled_customer_cannot_skip_mfa(env):
+    app, _, db_path = env
+    client = app.test_client()
+
+    # Ali logs in without 2FA -> dashboard must NOT say MFA Verified
+    client.post("/login", data={"username": "ali", "password": "CustomerAli!2026"})
+    dash = client.get("/dashboard").get_data(as_text=True)
+    assert "Optional (Off)" in dash
+    assert "badge-ok\">Verified" not in dash
+
+    # Ali enrols in TOTP
+    csrf = _get_latest_csrf(db_path)
+    setup_html = client.get("/mfa/setup").get_data(as_text=True)
+    import re
+    secret = re.search(r"Manual secret: <code>([^<]+)</code>", setup_html).group(1)
+    assert client.post("/mfa/setup", data={"csrf_token": csrf, "code": "000000"}).status_code == 401
+    assert client.post("/mfa/setup", data={"csrf_token": csrf, "code": pyotp.TOTP(secret).now()}).status_code == 302
+
+    # Log out and log back in with password only -> cannot skip /mfa to reach /dashboard or /loans/apply
+    client.post("/logout", data={"csrf_token": csrf})
+    r = client.post("/login", data={"username": "ali", "password": "CustomerAli!2026"})
+    assert r.status_code == 302 and "/mfa" in r.headers["Location"]
+    assert "/mfa" in client.get("/dashboard", follow_redirects=False).headers["Location"]
+    assert "/mfa" in client.get("/loans/apply", follow_redirects=False).headers["Location"]
+
+
+def test_mfa_bruteforce_locks_account_and_revokes_session(env):
+    app, secrets_map, db_path = env
+    client = app.test_client()
+    client.post("/login", data={"username": "auditor1", "password": "AuditorVault!2026"})
+    csrf = _get_latest_csrf(db_path)
+
+    for i in range(4):
+        assert client.post("/mfa", data={"csrf_token": csrf, "code": f"{i:06d}"}).status_code == 401
+    # 5th bad code locks account and redirects to /login while clearing cookie
+    r5 = client.post("/mfa", data={"csrf_token": csrf, "code": "999999"}, follow_redirects=False)
+    assert r5.status_code == 302 and "/login" in r5.headers["Location"]
+
+    # Even valid password is now blocked with HTTP 423
+    assert client.post("/login", data={"username": "auditor1", "password": "AuditorVault!2026"}).status_code == 423
+
+
+def test_expired_lockout_resets_counter_and_tampered_dashboard_graceful(env):
+    from datetime import datetime, timedelta, timezone
+    app, _, db_path = env
+    client = app.test_client()
+
+    conn = sqlite3.connect(str(db_path))
+    past = (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    conn.execute("UPDATE users SET failed_attempts = 5, locked_until = ? WHERE username = 'ali'", (past,))
+    conn.commit()
+    conn.close()
+
+    # Single wrong password after expiry must return 401 (NOT re-lock with 423)
+    assert client.post("/login", data={"username": "ali", "password": "WrongPassword!1"}).status_code == 401
+
+    # Tampered customer ciphertext must NOT crash customer /dashboard with 500
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE customers SET cnic_enc = 'sv1.tampered' WHERE id = 2")
+    conn.commit()
+    conn.close()
+    client.post("/login", data={"username": "sana", "password": "CustomerSana!2026"})
+    r = client.get("/dashboard")
+    assert r.status_code == 200
+    assert "integrity check" in r.get_data(as_text=True).lower()
+
+
+def test_open_redirect_blocked_and_pending_verify_banner(env):
+    app, secrets_map, db_path = env
+    client = app.test_client()
+
+    # Open redirect attempt in `next` must stay on /dashboard
+    r = client.post("/login", data={"username": "ali", "password": "CustomerAli!2026", "next": "https://evil.example"})
+    assert r.status_code == 302 and r.headers["Location"] == "/dashboard"
+
+    # Relative `next` works safely
+    client.delete_cookie("sv_auth")
+    r2 = client.post("/login", data={"username": "ali", "password": "CustomerAli!2026", "next": "/loans"})
+    assert r2.status_code == 302 and r2.headers["Location"] == "/loans"
+
+    # Pending loan verify page shows informational banner, NOT INTEGRITY FAILURE
+    client.delete_cookie("sv_auth")
+    _login_staff(client, db_path, "auditor1", "AuditorVault!2026", secrets_map["auditor1"])
+    html = client.get("/loans/2/verify").get_data(as_text=True)
+    assert "PENDING DECISION" in html
+    assert "INTEGRITY FAILURE" not in html
+
+
+def test_customer_onboarding_server_side_validation(env):
+    app, secrets_map, db_path = env
+    client = app.test_client()
+    csrf = _login_staff(client, db_path, "officer1", "OfficerVault!2026", secrets_map["officer1"])
+
+    r_bad_cnic = client.post("/customers/new", data={
+        "csrf_token": csrf, "full_name": "Test User", "cnic": "123", "phone": "0300-0000000", "income_pkr": "50000"
+    })
+    assert r_bad_cnic.status_code == 400
+
+    r_bad_inc = client.post("/customers/new", data={
+        "csrf_token": csrf, "full_name": "Test User", "cnic": "61101-7654321-1", "phone": "0300-0000000", "income_pkr": "-500"
+    })
+    assert r_bad_inc.status_code == 400

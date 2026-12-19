@@ -273,6 +273,14 @@ def dashboard():
         stats["pending_loans"] = db.execute("SELECT COUNT(*) FROM loans WHERE status = 'pending'").fetchone()[0]
         stats["approved_loans"] = db.execute("SELECT COUNT(*) FROM loans WHERE status = 'approved'").fetchone()[0]
         stats["rejected_loans"] = db.execute("SELECT COUNT(*) FROM loans WHERE status = 'rejected'").fetchone()[0]
+        if has_permission(role, "loan:decide"):
+            stats["queue"] = db.execute(
+                """
+                SELECT l.id, c.full_name, l.amount_pkr, l.tenure_months, l.purpose
+                FROM loans l JOIN customers c ON c.id = l.customer_id
+                WHERE l.status = 'pending' ORDER BY l.id LIMIT 5
+                """
+            ).fetchall()
         if role in ("auditor", "admin"):
             stats["chain"] = verify_audit_chain(db, ks)
             stats["recent_audit"] = db.execute(

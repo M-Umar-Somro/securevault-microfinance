@@ -1,0 +1,177 @@
+:root {
+  --primary:#173654;
+  --navy:#0f2136;
+  --brass:#d5b37b;
+  --display:Georgia,"Times New Roman",serif;
+  --ink:#14263b;
+  --muted:#536477;
+  --line:#dbe3ec;
+  font: 15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--ink);
+}
+* { box-sizing:border-box }
+body,h1,h2,p { margin:0 }
+h1,h2 { line-height:1.18; letter-spacing:-.025em }
+h1 { font-size:clamp(28px,3vw,38px); margin-bottom:22px }
+h2 { font-size:21px; margin-bottom:16px }
+p { margin:0 0 18px }
+a,summary,.text { color:var(--primary); font-weight:600; text-decoration:none }
+button,input,textarea,select { font:inherit; color:inherit }
+button,summary { cursor:pointer }
+button { padding:0; border:none; background:none }
+:focus-visible { outline:3px solid #2e6da9; outline-offset:3px }
+.brand { display:inline-flex; align-items:center; gap:9px; color:var(--ink); font-size:24px; font-weight:720; letter-spacing:-.035em; line-height:1.1 }
+.brand small { display:block; font-size:10px; letter-spacing:2.1px; text-transform:uppercase; color:var(--primary); margin-top:4px }
+label { display:block; font-weight:600; margin-bottom:8px; font-size:14px }
+input,textarea,select {
+  background:white; padding:12px 14px; border:1px solid #c5d0dc; border-radius:7px;
+  width:100%; margin-bottom:19px; min-width:0; display:block;
+}
+input:focus,textarea:focus,select:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px #2e6da925 }
+::placeholder { color:#627386 }
+.btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:10px;
+  background:var(--primary); color:white; padding:12px 20px; border-radius:7px;
+  font-weight:600; text-align:center; transition:background .18s;
+}
+.btn:hover { background:#102741 }
+.btn-sm { padding:9px 13px; font-size:13px; border-radius:8px }
+.btn-bad { background:#b53d34 }
+.btn-bad:hover { background:#94261e }
+.secondary { background:white; color:var(--primary); border:1px solid var(--line) }
+.secondary:hover { background:#ecf2f8 }
+.flash { padding:14px 18px; border-radius:7px; margin-bottom:18px; overflow-wrap:anywhere }
+.flash-success,.badge-ok { background:#e0f5e9; color:#086043 }
+.flash-warning,.badge-warn { background:#fff2cf; color:#805100 }
+.flash-danger,.flash-error,.badge-bad { background:#ffebe7; color:#a32f22 }
+.flash-info,.badge-info,.role-pill { background:#e8eff8; color:#2c5277 }
+
+/* Authentication */
+.entry {
+  min-height:100svh; display:grid; grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);
+  grid-template-rows:auto 1fr auto; padding:22px; background:#fcfbf8;
+}
+.entry header,.entry footer { padding:24px 4vw }
+.entry footer { color:var(--muted); font-size:13px }
+.entry main { width:min(410px,82%); place-self:center; padding:32px 0; overflow-wrap:anywhere }
+.vault-photo {
+  grid-area:1/2/4/3;
+  min-height:580px;
+  border-radius:14px;
+  background:var(--navy) url(bank-vault.webp) center 44% / cover no-repeat;
+}
+.entry h1 {
+  font:400 clamp(38px,4vw,58px)/1.02 var(--display);
+  letter-spacing:-.045em;
+  margin-bottom:14px;
+}
+.intro { font-size:17px; color:var(--muted); margin-bottom:36px }
+.field { position:relative; margin-bottom:23px; color:#5b7085 }
+.field input { padding:0 46px; height:53px; color:var(--ink); margin:0 }
+.field svg,.entry .btn svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; fill:none; stroke-linejoin:round }
+.field>svg { position:absolute; left:16px; top:16px; pointer-events:none }
+#reveal { position:absolute; right:2px; top:2px; width:48px; height:49px }
+#reveal svg { vertical-align:middle }
+input[type=password]+button .slash { display:none }
+.entry .btn { width:100%; height:53px; margin-top:6px; font-size:16px }
+.entry details,.entry .text { text-align:center; margin:24px auto 0; display:block; font-size:14px }
+summary { list-style:none }
+summary::-webkit-details-marker { display:none }
+summary:hover,.text:hover { text-decoration:underline }
+details p { margin-top:12px; color:var(--muted) }
+.entry .card { margin:0!important; padding:0; border:0; background:none; box-shadow:none }
+.entry .card h1 { font-size:38px }
+.entry .card svg { max-width:100%; height:auto }
+
+/* Workspace */
+.portal { background:#f2f5f9 }
+.portal header,nav,.user-box,.row-actions,.toolbar,.heading { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
+.portal header { background:white; padding:18px max(4vw,(100vw - 1220px)/2); justify-content:space-between; border-bottom:1px solid var(--line) }
+nav { gap:4px }
+nav a { padding:9px 14px; border-radius:9px; font-size:14px; color:var(--muted) }
+nav a:hover,nav a[aria-current] { color:var(--primary); background:#edf2f8 }
+nav a[aria-current] { box-shadow:inset 0 -2px var(--primary) }
+.user-box { font-size:14px }
+.portal main { width:min(92%,1220px); margin:40px auto 70px; overflow-wrap:anywhere }
+.heading { justify-content:space-between; margin-bottom:20px }
+.heading h1,.heading h2 { margin:0 }
+.banner {
+  color:white;
+  background:
+    linear-gradient(90deg,var(--navy) 42%,#0f2136df 58%,#0f21362b 100%),
+    var(--navy) url(bank-vault.webp) right 35% / min(58%,640px) auto no-repeat;
+  border:1px solid #233e58;
+  padding:36px;
+  border-radius:12px;
+  margin-bottom:24px;
+}
+.banner h1 {
+  max-width:74%;
+  margin:8px 0 23px;
+  font:400 clamp(30px,4vw,49px)/1.12 var(--display);
+}
+.banner small { color:#dbe5f0; font-size:13px; font-weight:600 }
+.banner .btn { background:var(--brass); color:var(--navy) }
+.banner .btn:hover { background:#e8cc9a }
+.banner .secondary { background:#142c45; color:#f3f6fa; border-color:#597088 }
+.banner .secondary:hover { background:#23415f }
+.grid { display:grid; gap:16px; grid-template-columns:repeat(4,1fr); margin-bottom:24px }
+.stat,.card { background:white; border:1px solid var(--line); border-radius:10px; padding:24px; box-shadow:0 3px 10px #14263b08; min-width:0 }
+.card { margin-bottom:20px; overflow-x:auto }
+.stat { color:inherit }
+a.stat:hover { border-color:var(--primary) }
+.value { font-size:30px; font-weight:650; margin-top:8px }
+.label,.muted { color:var(--muted); font-size:14px }
+.badge,.role-pill { display:inline-block; font-size:12px; font-weight:600; padding:4px 9px; border-radius:12px; text-transform:capitalize }
+table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:normal }
+th,td { padding:15px 12px; text-align:left; border-bottom:1px solid #e9eef4; overflow-wrap:break-word; max-width:350px }
+th { background:#f3f6fa; color:#425872; font-weight:600; font-size:13px }
+tr:last-child>* { border-bottom:none }
+tbody tr:hover { background:#f7f9fc }
+code,pre { font-size:13px; background:#edf2f8; padding:3px; border-radius:5px; overflow-wrap:anywhere }
+pre { white-space:pre-wrap; padding:16px }
+.toolbar { margin-bottom:18px }
+.toolbar input,.toolbar select { width:auto; max-width:100%; margin:0 }
+.toolbar input { flex:1; max-width:400px }
+.row-actions { gap:6px }
+.row-actions button { margin:2px 0 }
+.editor { max-width:600px; margin:auto; padding:32px }
+.editor h1 { font-size:30px }
+@media(max-width:1000px) {
+  nav { order:3; width:100% }
+  .grid { grid-template-columns:repeat(2,1fr) }
+}
+@media(max-width:760px) {
+  .entry { display:flex; flex-direction:column; padding:0 }
+  .entry header,.entry footer { padding:24px 6% }
+  .entry main { margin:auto; width:min(88%,420px) }
+  .vault-photo { order:4; min-height:160px; background-position:center 36%; border-radius:0 }
+  .entry footer { text-align:center }
+  .portal main { margin-top:22px }
+  .portal .brand { font-size:19px; gap:4px }
+  .portal .brand small { font-size:8px }
+  .user-box span { display:none }
+  nav { gap:0 }
+  nav a { padding:8px; font-size:13px }
+  .banner { padding:22px; background-size:auto,cover; background-position:center,right 34%; background-image:linear-gradient(90deg,#0f2136 14%,#0f2136db 72%,#0f213696),url(bank-vault.webp) }
+  .banner h1 { font-size:32px; max-width:100% }
+  .grid { gap:9px }
+  .card,.stat { padding:16px }
+  .value { font-size:23px }
+  input,textarea,select { font-size:16px }
+  .stack thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .stack:not([hidden]),.stack tbody,.stack tr:not([hidden]) { display:block }
+  .stack tr+tr { border-top:2px solid var(--line); margin-top:12px; padding-top:12px }
+  .stack td { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; max-width:none; padding:8px 0; border:0; overflow-wrap:anywhere }
+  .stack td::before { content:attr(data-label); color:var(--muted); margin-right:auto }
+  .stack td form { width:100% }
+  th,td { padding:10px 6px }
+}
+
+.decision { min-width:190px }
+.decision input { margin-bottom:8px; padding:8px 10px }
+tr:target { background:#e8f0fa; scroll-margin-top:18px }
+@media(max-width:760px) {
+  .decision input,.decision button { min-height:44px }
+  .decision button { flex:1 }
+}

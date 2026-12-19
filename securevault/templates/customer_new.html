@@ -1,22 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Onboard Customer — SecureVault{% endblock %}
 {% block content %}
-<div class="card" style="max-width:560px;">
+<div class="card editor">
   <h1>Onboard New Customer</h1>
   <p class="muted">CNIC, phone, income, and repayment history are encrypted with AES-256-GCM envelope encryption before storage.</p>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
-    <label>Full Name</label>
-    <input name="full_name" type="text" required>
-    <label>CNIC (e.g. 61101-1234567-1)</label>
-    <input name="cnic" type="text" required>
-    <label>Phone</label>
-    <input name="phone" type="text" required>
-    <label>Monthly Income (PKR)</label>
-    <input name="income_pkr" type="number" min="1000" required>
-    <label>Repayment History / Credit Notes</label>
-    <textarea name="repayment_history" rows="3">New customer - verified ID</textarea>
+    <label for="full_name">Full Name</label>
+    <input id="full_name" name="full_name" type="text" required>
+    <label for="cnic">CNIC (e.g. 61101-1234567-1)</label>
+    <input id="cnic" name="cnic" type="text" required>
+    <label for="phone">Phone</label>
+    <input id="phone" name="phone" type="text" required>
+    <label for="income_pkr">Monthly Income (PKR)</label>
+    <input id="income_pkr" name="income_pkr" type="number" min="1000" required>
+    <label for="repayment_history">Repayment History / Credit Notes</label>
+    <textarea id="repayment_history" name="repayment_history" rows="3">New customer - verified ID</textarea>
     <button class="btn" type="submit">Encrypt &amp; Save Customer</button>
+    <a class="btn secondary" href="{{ url_for('main.customers_list') }}">Cancel</a>
   </form>
 </div>
 {% endblock %}

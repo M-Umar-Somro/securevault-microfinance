@@ -221,3 +221,26 @@ def test_arp_spoof_detector_thresholds():
     spoof = dict(roam, **{"192.168.10.1": "de:ad:be:ef:00:01"})
     alerts = det.inspect_snapshot(spoof, now_ts=120.0)
     assert any(a["severity"] == "CRITICAL" and a["rule"] == "PROTECTED_HOST_MAC_CHANGE" for a in alerts)
+
+
+def test_dashboard_shortcuts_by_role(env):
+    app, secrets_map, db_path = env
+    customer = app.test_client()
+    customer.post("/login", data={"username": "ali", "password": "CustomerAli!2026"})
+    page = customer.get("/dashboard").data
+    assert b'/mfa/setup' in page
+    assert b'/loans/apply' in page
+    assert b'#loan-3' not in page
+
+    officer = app.test_client()
+    _login_staff(officer, db_path, "officer1", "OfficerVault!2026", secrets_map["officer1"])
+    page = officer.get("/dashboard").data
+    assert b'/loans?status=pending#loan-2' in page
+    assert b'/loans?status=pending#loan-3' in page
+    assert b'#loan-1' not in page
+
+    admin = app.test_client()
+    _login_staff(admin, db_path, "admin1", "AdminVault!2026", secrets_map["admin1"])
+    page = admin.get("/dashboard").data
+    assert b'/admin/users' in page
+    assert b'/loans?' not in page

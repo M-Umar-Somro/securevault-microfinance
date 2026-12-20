@@ -9,7 +9,7 @@
     <tr><th style="width:220px;">Full Name</th><td>{{ customer.full_name }}</td></tr>
     <tr><th>CNIC</th><td><code>{{ customer.cnic }}</code></td></tr>
     <tr><th>Phone</th><td>{{ customer.phone }}</td></tr>
-    <tr><th>Monthly Income</th><td>PKR {{ customer.income_pkr }}</td></tr>
+    <tr><th>Monthly Income</th><td>PKR {{ "{:,}".format(customer.income_pkr | int) if customer.income_pkr.isdigit() else customer.income_pkr }}</td></tr>
     <tr><th>Repayment History</th><td>{{ customer.repayment_history }}</td></tr>
     <tr><th>Onboarded</th><td>{{ customer.created_at }}</td></tr>
   </table>

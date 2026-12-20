@@ -135,6 +135,10 @@ def login():
 
     # Password verified!
     reset_failed_logins(db, user["id"])
+    # Revoke any pre-existing session if the user re-authenticated without signing out
+    prev_sess = getattr(g, "session", None)
+    if prev_sess:
+        revoke_session(db, prev_sess["session_id"])
     is_staff = user["role"] in current_app.config["STAFF_ROLES"]
     needs_mfa = is_staff or bool(user["totp_enabled"])
 
@@ -181,6 +185,8 @@ def mfa_challenge():
         return redirect(url_for("main.login"))
     if not user["totp_enabled"]:
         return redirect(url_for("main.mfa_setup"))
+    if sess["mfa_verified"]:
+        return redirect(url_for("main.dashboard"))
 
     locked, mins = is_account_locked(user)
     if locked:

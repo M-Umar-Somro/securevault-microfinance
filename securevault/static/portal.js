@@ -9,6 +9,7 @@ if (reveal) {
   });
 }
 
+let tableIdx = 0;
 for (const table of document.querySelectorAll('table')) {
   if (!table.tHead) continue;
   const headings = Array.from(table.tHead.rows[0].cells, cell => cell.textContent);
@@ -19,15 +20,20 @@ for (const table of document.querySelectorAll('table')) {
   table.classList.add('stack');
   if (!table.dataset.search) continue;
 
+  tableIdx++;
   const toolbar = document.createElement('div');
   toolbar.className = 'toolbar';
   const search = document.createElement('input');
   search.type = 'search';
+  search.id = `table-search-${tableIdx}`;
+  search.name = `table_search_${tableIdx}`;
   search.placeholder = table.dataset.search;
   search.setAttribute('aria-label', search.placeholder);
   toolbar.append(search);
   const status = document.createElement('select');
   if (table.hasAttribute('data-loans')) {
+    status.id = `table-status-${tableIdx}`;
+    status.name = `table_status_${tableIdx}`;
     status.setAttribute('aria-label', 'Loan status');
     status.add(new Option('All statuses', ''));
     for (const value of ['Pending', 'Approved', 'Rejected']) {

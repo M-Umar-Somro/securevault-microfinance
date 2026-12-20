@@ -14,7 +14,7 @@
         <td>#{{ u.id }}</td>
         <td><code>{{ u.username }}</code></td>
         <td>{{ u.full_name }}</td>
-        <td><span class="badge badge-info">{{ u.role }}</span></td>
+        <td><span class="badge badge-info">{{ u.role|replace('_', ' ') }}</span></td>
         <td>{% if u.totp_enabled %}<span class="badge badge-ok">Enrolled</span>{% else %}<span class="badge badge-warn">Off</span>{% endif %}</td>
         <td>{{ u.failed_attempts }}</td>
         <td>

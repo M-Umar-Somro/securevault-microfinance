@@ -4,7 +4,7 @@
 <h1>Sign in to SecureVault</h1>
 <p class="intro">Access your microfinance account.</p>
 <form method="post" action="{{ url_for('main.login') }}">
-  <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+  <input type="hidden" name="next" value="{{ request.form.get('next') or request.args.get('next', '') }}">
   <label for="username">Username</label>
   <div class="field">
     <svg aria-hidden="true"><circle cx="10" cy="6" r="3.5"/><path d="M3 18v-1a7 5 0 0 1 14 0v1"/></svg>

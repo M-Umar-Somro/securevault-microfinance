@@ -61,7 +61,7 @@
         <tr><th>Full Name</th><td>{{ stats.customer.full_name }}</td></tr>
         <tr><th>CNIC</th><td>{{ stats.customer.cnic }} <span class="badge badge-ok">Decrypted</span></td></tr>
         <tr><th>Phone</th><td>{{ stats.customer.phone }}</td></tr>
-        <tr><th>Monthly Income</th><td>PKR {{ stats.customer.income_pkr }}</td></tr>
+        <tr><th>Monthly Income</th><td>PKR {{ "{:,}".format(stats.customer.income_pkr | int) if stats.customer.income_pkr.isdigit() else stats.customer.income_pkr }}</td></tr>
         <tr><th>Repayment History</th><td>{{ stats.customer.repayment_history }}</td></tr>
       </table>
     {% else %}

@@ -8,7 +8,12 @@ from pathlib import Path
 from flask import Flask, current_app, g, render_template, request
 
 from securevault.audit import log_event
-from securevault.auth import hash_password, load_active_session, parse_and_verify_session_cookie
+from securevault.auth import (
+    hash_password,
+    load_active_session,
+    parse_and_verify_session_cookie,
+    parse_and_verify_stateless_session_cookie,
+)
 from securevault.config import Config
 from securevault.crypto import KeyStore
 from securevault.db import close_db, get_db, init_db
@@ -45,6 +50,27 @@ def create_app(config_override: dict | None = None) -> Flask:
         g.cookie_tampered = False
         cookie_val = request.cookies.get(current_app.config["AUTH_COOKIE_NAME"])
         if not cookie_val:
+            return
+        if current_app.config.get("STATELESS_SESSIONS") and cookie_val.startswith("v1."):
+            sess, tampered = parse_and_verify_stateless_session_cookie(
+                cookie_val, get_db(), current_app.keystore, current_app.config
+            )
+            if tampered:
+                g.cookie_tampered = True
+                log_event(
+                    get_db(),
+                    current_app.keystore,
+                    actor_user_id=None,
+                    actor_username="unknown",
+                    actor_role="anonymous",
+                    action="SESSION_TAMPER_DETECTED",
+                    target_type="cookie",
+                    target_id=current_app.config["AUTH_COOKIE_NAME"],
+                    details=f"Modified/forged session cookie rejected on {request.path}",
+                    ip_address=request.remote_addr,
+                )
+                return
+            g.session = sess
             return
         sid, tampered = parse_and_verify_session_cookie(cookie_val, current_app.keystore)
         if tampered:

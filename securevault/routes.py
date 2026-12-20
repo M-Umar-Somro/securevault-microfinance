@@ -24,6 +24,7 @@ from securevault.auth import (
     is_account_locked,
     is_session_within_timeouts,
     is_step_up_fresh,
+    make_stateless_session_cookie,
     mark_session_mfa_verified,
     record_failed_login,
     record_failed_mfa,
@@ -144,7 +145,7 @@ def login():
 
     # Always store mfa_verified=False until the user ACTUALLY completes TOTP.
     # (Previously `not needs_mfa` falsely marked password-only customers as "MFA Verified".)
-    cookie_val, _ = create_session(
+    cookie_val, csrf_tok = create_session(
         db, ks,
         user_id=user["id"],
         role=user["role"],
@@ -152,6 +153,21 @@ def login():
         ip_address=ip,
         user_agent=request.headers.get("User-Agent"),
     )
+    if current_app.config.get("STATELESS_SESSIONS"):
+        now_iso = utc_now_iso()
+        cookie_val = make_stateless_session_cookie(
+            {
+                "session_id": cookie_val.split(".")[0],
+                "user_id": user["id"],
+                "role": user["role"],
+                "csrf_token": csrf_tok,
+                "mfa_verified": False,
+                "mfa_verified_at": None,
+                "created_at": now_iso,
+                "last_seen_at": now_iso,
+            },
+            ks,
+        )
     log_event(
         db, ks,
         actor_user_id=user["id"], actor_username=user["username"],
@@ -235,7 +251,24 @@ def mfa_challenge():
                 details="TOTP 2FA succeeded", ip_address=ip,
             )
             flash("Multi-factor authentication verified.", "success")
-            return redirect(url_for("main.dashboard"))
+            resp = redirect(url_for("main.dashboard"))
+            if current_app.config.get("STATELESS_SESSIONS"):
+                now_iso = utc_now_iso()
+                updated = make_stateless_session_cookie(
+                    {
+                        "session_id": sess["session_id"],
+                        "user_id": sess["user_id"],
+                        "role": sess["role"],
+                        "csrf_token": sess["csrf_token"],
+                        "mfa_verified": True,
+                        "mfa_verified_at": now_iso,
+                        "created_at": sess["created_at"],
+                        "last_seen_at": now_iso,
+                    },
+                    ks,
+                )
+                return _set_session_cookie(resp, updated)
+            return resp
 
         newly_locked = record_failed_mfa(
             db, user, ks, ip, current_app.config,
@@ -317,7 +350,24 @@ def mfa_setup():
                 details="User enrolled TOTP authenticator", ip_address=request.remote_addr,
             )
             flash("Authenticator enrolled and verified!", "success")
-            return redirect(url_for("main.dashboard"))
+            resp = redirect(url_for("main.dashboard"))
+            if current_app.config.get("STATELESS_SESSIONS"):
+                now_iso = utc_now_iso()
+                updated = make_stateless_session_cookie(
+                    {
+                        "session_id": sess["session_id"],
+                        "user_id": sess["user_id"],
+                        "role": sess["role"],
+                        "csrf_token": sess["csrf_token"],
+                        "mfa_verified": True,
+                        "mfa_verified_at": now_iso,
+                        "created_at": sess["created_at"],
+                        "last_seen_at": now_iso,
+                    },
+                    ks,
+                )
+                return _set_session_cookie(resp, updated)
+            return resp
         flash("Code did not match. Scan the QR code and enter the current 6-digit code.", "danger")
         qr_svg = totp_qr_svg(user["username"], secret)
         return render_template("mfa_setup.html", secret=secret, qr_svg=qr_svg), 401

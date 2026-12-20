@@ -52,6 +52,7 @@ class Config:
     CUSTOMER_ABSOLUTE_TIMEOUT_HOURS = 2
     PREAUTH_TIMEOUT_MIN = 5             # password OK, waiting for TOTP
     AUTH_COOKIE_NAME = "sv_auth"        # SecureVault HMAC-signed auth session cookie
+    STATELESS_SESSIONS = False          # Enabled only on serverless hosts (e.g. Vercel)
     SESSION_COOKIE_NAME = "sv_flash"    # Flask's own cookie (used ONLY for flash messages)
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

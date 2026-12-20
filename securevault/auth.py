@@ -27,6 +27,7 @@ import base64
 import hashlib
 import hmac
 import io
+import json
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -367,3 +368,68 @@ def is_step_up_fresh(session_row, window_min: int = Config.STEP_UP_WINDOW_MIN) -
 def revoke_session(conn, session_id: str) -> None:
     conn.execute("UPDATE sessions SET revoked = 1 WHERE session_id = ?", (session_id,))
     conn.commit()
+
+
+# ------------------------------------ Stateless Cookie Fallback (Vercel only)
+def make_stateless_session_cookie(session_data: dict, keystore) -> str:
+    """Encode signed session claims into a v1.<payload>.<hmac> cookie for stateless serverless hosts."""
+    payload = {
+        "sid": session_data["session_id"],
+        "uid": int(session_data["user_id"]),
+        "role": session_data["role"],
+        "csrf": session_data["csrf_token"],
+        "mfa": 1 if session_data.get("mfa_verified") else 0,
+        "mfa_at": session_data.get("mfa_verified_at"),
+        "created_at": session_data["created_at"],
+        "last_seen_at": session_data.get("last_seen_at") or session_data["created_at"],
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii")
+    body = f"v1.{b64}"
+    tag = keystore.mac("session_hmac", body.encode("ascii"))
+    return f"{body}.{tag}"
+
+
+def parse_and_verify_stateless_session_cookie(
+    cookie_value: str | None, conn, keystore, cfg: dict | type = Config
+) -> tuple[dict | None, bool]:
+    """Verify a v1.<payload>.<hmac> stateless cookie and hydrate user metadata from DB."""
+    if not cookie_value:
+        return None, False
+    parts = cookie_value.split(".")
+    if len(parts) != 3 or parts[0] != "v1":
+        return None, True
+    body = f"{parts[0]}.{parts[1]}"
+    tag = parts[2]
+    if not keystore.mac_ok("session_hmac", body.encode("ascii"), tag):
+        return None, True
+    try:
+        data = json.loads(base64.urlsafe_b64decode(parts[1].encode("ascii")).decode("utf-8"))
+    except Exception:
+        return None, True
+
+    user = conn.execute(
+        "SELECT id, username, full_name, email, role, is_active, totp_enabled FROM users WHERE id = ? AND is_active = 1",
+        (data.get("uid"),),
+    ).fetchone()
+    if not user:
+        return None, False
+
+    sess = {
+        "session_id": data.get("sid", ""),
+        "user_id": user["id"],
+        "role": user["role"],
+        "csrf_token": data.get("csrf", ""),
+        "mfa_verified": int(data.get("mfa", 0)),
+        "mfa_verified_at": data.get("mfa_at"),
+        "created_at": data.get("created_at"),
+        "last_seen_at": data.get("last_seen_at"),
+        "username": user["username"],
+        "full_name": user["full_name"],
+        "email": user["email"],
+        "is_active": user["is_active"],
+        "totp_enabled": user["totp_enabled"],
+    }
+    if not is_session_within_timeouts(sess, cfg):
+        return None, False
+    return sess, False

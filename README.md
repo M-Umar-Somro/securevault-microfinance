@@ -4,6 +4,17 @@ End-to-end security design, working internal web application, Windows network/en
 
 ---
 
+## Web Portal
+
+SecureVault pairs a bank vault image and navy-and-brass palette with serif headings and clear forms. The responsive layout turns record tables into stacked rows on phones.
+
+| Role | What you can do |
+|---|---|
+| Customer | Apply for a loan, track its status, view your profile, and set up optional two-factor sign-in. |
+| Loan officer | Review the pending queue, search customer records, and approve or reject applications. |
+| Auditor | Review masked customer records, inspect loan signatures, and check the audit trail. |
+| IT administrator | Manage accounts and sessions, check security status, and review the audit trail. |
+
 ## Project Structure
 
 ```text
@@ -20,7 +31,8 @@ Final Lab Project/
 │   ├── db.py                               # Parameterised SQLite layer & encrypted PII helpers
 │   ├── routes.py                           # Web routes for all 4 stakeholder roles
 │   ├── seed.py                             # Realistic demo accounts, encrypted PII & sample loans
-│   └── templates/                          # Offline-ready HTML UI templates
+│   ├── static/                             # Styles, record filters, and vault imagery
+│   └── templates/                          # Responsive sign-in and role-based pages
 ├── scripts/
 │   ├── generate_tls_cert.py                # ECDSA P-256 internal Root CA + server TLS cert
 │   ├── show_demo_totp.py                   # Prints live 6-digit TOTP codes for demo staff
@@ -36,7 +48,7 @@ Final Lab Project/
 │   ├── phishing_email_template.txt         # Controlled internal lure with 4 embedded red flags
 │   └── training_landing_server.py          # Safe local debrief server (zero credential capture)
 ├── tests/
-│   └── test_security.py                    # 9 automated pytest security tests
+│   └── test_security.py                    # Security and role-based dashboard tests
 └── docs/
     ├── 01_Design_Note.md                   # 2–4 page architecture, alternatives & trade-offs
     ├── 02_Threat_and_Mitigation_Table.md   # Top 3 threats, likelihood/impact & mitigations
@@ -47,15 +59,35 @@ Final Lab Project/
 
 ---
 
-## Quick Start (Windows PowerShell)
+## Run the Portal Locally
 
-### 1. Run the HTTPS Web Application
+Use Python 3.11 or newer and run these commands from the project directory. The first launch seeds the demo accounts and sample loans.
+
+**macOS or Linux**
+
+~~~bash
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt
+./.venv/bin/python run.py --http
+~~~
+
+**Windows PowerShell**
+
 ```powershell
-.\.venv\Scripts\python.exe run.py
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe run.py --http
 ```
-Open `https://127.0.0.1:8443` in your browser.
+Open the [local sign-in page](http://127.0.0.1:5000). For the HTTPS lab demo, omit `--http` and open the [HTTPS portal](https://127.0.0.1:8443).
 
-**Demo Accounts:**
+### Preview the customer and staff dashboards
+
+1. Sign in as `ali` and select **Apply for a loan**. Submitted applications appear under **Loans**.
+2. Open the same URL in a private window or a separate browser profile and sign in as `officer1`. This keeps both roles signed in at the same time.
+3. Use the current six-digit code for `officer1` when prompted. Then select **Review pending loans** to find the customer's application.
+
+### Demo accounts
+
 | Username | Role | Password | MFA |
 |---|---|---|---|
 | `officer1` | `loan_officer` | `OfficerVault!2026` | Mandatory TOTP |
@@ -64,14 +96,23 @@ Open `https://127.0.0.1:8443` in your browser.
 | `ali` | `customer` | `CustomerAli!2026` | Optional |
 | `sana` | `customer` | `CustomerSana!2026` | Optional |
 
-Get live 6-digit staff TOTP codes anytime:
+Get a current six-digit code for a demo account in a second terminal.
+
+~~~bash
+./.venv/bin/python scripts/show_demo_totp.py
+~~~
+
+On Windows PowerShell, run the following command.
 ```powershell
 .\.venv\Scripts\python.exe scripts\show_demo_totp.py
 ```
 
-### 2. Run Automated Tests & Attack Simulations
+## Lab Tools (Windows PowerShell)
+
+### Run Automated Tests & Lab Checks
 ```powershell
-# Run all 9 security unit/integration tests
+# Install test dependencies and run the suite
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -v
 
 # Run all 6 adverse-condition attack simulations
@@ -81,7 +122,7 @@ Get live 6-digit staff TOTP codes anytime:
 .\.venv\Scripts\python.exe scripts\benchmark_crypto.py
 ```
 
-### 3. Run Windows Network & Endpoint Defence Tools
+### Run Windows Network & Endpoint Defence Tools
 ```powershell
 # Safe read-only endpoint security audit
 powershell -ExecutionPolicy Bypass -File .\network_defence\Harden-Windows.ps1 -CheckOnly
@@ -93,7 +134,7 @@ powershell -ExecutionPolicy Bypass -File .\network_defence\Configure-Firewall-Se
 .\.venv\Scripts\python.exe network_defence\arp_detector.py --simulate-spoof
 ```
 
-### 4. Run the Ethical Phishing-Awareness Exercise (Consented Teammates Only)
+### Run the Ethical Phishing-Awareness Exercise (Consented Teammates Only)
 ```powershell
 .\.venv\Scripts\python.exe phishing_exercise\training_landing_server.py
 ```

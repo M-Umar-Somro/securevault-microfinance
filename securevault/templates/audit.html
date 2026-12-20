@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Audit Trail — SecureVault{% endblock %}
 {% block content %}
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+<div class="heading">
   <h1 style="margin:0;">Tamper-Evident Audit Trail</h1>
   <a class="btn btn-sm" href="{{ url_for('main.audit_public_key') }}">Download Ed25519 Public Key (.pem)</a>
 </div>
@@ -22,7 +22,7 @@
 
 <div class="card">
   <h2>Recent Events (Read-Only)</h2>
-  <table>
+  <table data-search="Search recent events">
     <thead>
       <tr><th>#</th><th>UTC Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th><th>Chain Tag (HMAC)</th></tr>
     </thead>

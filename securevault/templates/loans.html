@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Loan Applications — SecureVault{% endblock %}
 {% block content %}
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+<div class="heading">
   <h1 style="margin:0;">Loan Applications</h1>
   {% if can_apply %}
     <a class="btn" href="{{ url_for('main.loan_apply') }}">+ Apply for Loan</a>
@@ -9,17 +9,17 @@
 </div>
 
 <div class="card">
-  <table>
+  <table data-search="Search loans" data-loans>
     <thead>
       <tr>
         <th>ID</th><th>Customer</th><th>Amount (PKR)</th><th>Tenure</th>
-        <th>Purpose</th><th>Status</th><th>Ed25519 Integrity</th><th>Actions</th>
+        <th>Purpose</th><th>Status</th><th>Signature</th>{% if not can_apply %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
     {% for l in loans %}
       {% set v = verifications[l.id] %}
-      <tr>
+      <tr id="loan-{{ l.id }}" data-status="{{ l.status }}">
         <td>#{{ l.id }}</td>
         <td>{{ l.customer_name }}<br><span class="muted">***-{{ l.cnic_last4 }}</span></td>
         <td>
@@ -43,14 +43,15 @@
             <span class="badge badge-bad">TAMPERED!</span>
           {% endif %}
         </td>
+        {% if not can_apply %}
         <td>
           {% if can_decide and l.status == 'pending' %}
-            <form method="post" action="{{ url_for('main.loan_decide', loan_id=l.id) }}" style="min-width:190px;">
+            <form method="post" action="{{ url_for('main.loan_decide', loan_id=l.id) }}" class="decision">
               <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
-              <input type="text" name="notes" placeholder="Decision note" style="margin-bottom:6px;padding:4px 6px;font-size:0.8rem;">
+              <input type="text" aria-label="Decision note" name="notes" placeholder="Decision note">
               {% if l.amount_pkr >= step_up_threshold %}
                 {% if step_up_needed %}
-                  <input type="text" name="step_up_totp" placeholder="Fresh 6-digit TOTP required" maxlength="6" required style="margin-bottom:6px;padding:4px 6px;font-size:0.8rem;">
+                  <input type="text" aria-label="Authenticator code" inputmode="numeric" name="step_up_totp" placeholder="Fresh 6-digit TOTP required" maxlength="6" required>
                 {% else %}
                   <div class="muted" style="font-size:0.75rem;margin-bottom:4px;">Step-up MFA active (&le;5m)</div>
                 {% endif %}
@@ -66,6 +67,7 @@
             <span class="muted">&mdash;</span>
           {% endif %}
         </td>
+        {% endif %}
       </tr>
     {% endfor %}
     </tbody>

@@ -42,6 +42,7 @@ class Config:
     STEP_UP_AMOUNT_PKR = 200_000
     STEP_UP_WINDOW_MIN = 5
     TOTP_VALID_WINDOW = 1               # accept +/-1 step (30 s) clock drift
+    DEMO_TOTP_DISPLAY = True            # show live 6-digit demo TOTP helper & dashboard (disabled in TESTING)
 
     # ------------------------------------------------------------------ #
     # Sessions

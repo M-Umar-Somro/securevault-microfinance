@@ -38,6 +38,9 @@
         {{ link('admin_users', 'Users') }}
         {{ link('security_status', 'Security Status') }}
       {% endif %}
+      {% if demo_totp_enabled and current_session.role != 'customer' %}
+        {{ link('mfa_demo_dashboard', 'MFA TOTP') }}
+      {% endif %}
     </nav>
     <div class="user-box">
       <span>{{ current_session.username }}</span>

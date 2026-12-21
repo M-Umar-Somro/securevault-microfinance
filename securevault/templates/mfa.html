@@ -8,6 +8,24 @@
     <input type="hidden" name="csrf_token" value="{{ current_session.csrf_token }}">
     <label for="code">6-Digit Code</label>
     <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required autofocus>
+    {% if demo_totp %}
+    <div class="demo-totp-box" data-totp-widget data-totp-user="{{ demo_totp.username }}" data-totp-endpoint="{{ url_for('main.mfa_demo_codes_json') }}" data-totp-countdown="{{ demo_totp.remaining }}">
+      <div class="demo-totp-head">
+        <span>Demo Authenticator ({{ demo_totp.username }})</span>
+        <span class="badge badge-info" data-totp-timer>{{ demo_totp.remaining }}s</span>
+      </div>
+      <div class="demo-totp-row">
+        <code class="demo-totp-digits" data-totp-code>{{ demo_totp.code[:3] }} {{ demo_totp.code[3:] }}</code>
+        <div class="row-actions">
+          <button class="btn btn-sm secondary" type="button" data-copy-totp="{{ demo_totp.code }}">Copy</button>
+          <button class="btn btn-sm" type="button" data-fill-totp="{{ demo_totp.code }}" data-fill-target="#code">Use Code</button>
+        </div>
+      </div>
+      <div class="demo-totp-link">
+        <a href="{{ url_for('main.mfa_demo_dashboard') }}" target="_blank" rel="noopener">Open All MFA TOTP Dashboard &rarr;</a>
+      </div>
+    </div>
+    {% endif %}
     <button class="btn" type="submit" style="width:100%;">Verify Code</button>
   </form>
 </div>

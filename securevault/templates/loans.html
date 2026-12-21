@@ -3,9 +3,14 @@
 {% block content %}
 <div class="heading">
   <h1 style="margin:0;">Loan Applications</h1>
-  {% if can_apply %}
-    <a class="btn" href="{{ url_for('main.loan_apply') }}">+ Apply for Loan</a>
-  {% endif %}
+  <div class="row-actions">
+    {% if can_decide and demo_totp %}
+      <a class="btn btn-sm secondary" href="{{ url_for('main.mfa_demo_dashboard') }}">MFA TOTP Dashboard</a>
+    {% endif %}
+    {% if can_apply %}
+      <a class="btn" href="{{ url_for('main.loan_apply') }}">+ Apply for Loan</a>
+    {% endif %}
+  </div>
 </div>
 
 <div class="card">
@@ -51,7 +56,14 @@
               <input type="text" aria-label="Decision note" name="notes" placeholder="Decision note">
               {% if l.amount_pkr >= step_up_threshold %}
                 {% if step_up_needed %}
-                  <input type="text" aria-label="Authenticator code" inputmode="numeric" name="step_up_totp" placeholder="Fresh 6-digit TOTP required" maxlength="6" required>
+                  <input id="step-up-{{ l.id }}" type="text" aria-label="Authenticator code" inputmode="numeric" name="step_up_totp" placeholder="Fresh 6-digit TOTP required" maxlength="6" required>
+                  {% if demo_totp %}
+                  <div class="demo-totp-inline" data-totp-widget data-totp-user="{{ demo_totp.username }}" data-totp-endpoint="{{ url_for('main.mfa_demo_codes_json') }}" data-totp-countdown="{{ demo_totp.remaining }}">
+                    <span>TOTP: <code data-totp-code>{{ demo_totp.code }}</code> (<span data-totp-timer>{{ demo_totp.remaining }}s</span>)</span>
+                    <button class="btn btn-sm secondary" type="button" data-copy-totp="{{ demo_totp.code }}">Copy</button>
+                    <button class="btn btn-sm secondary" type="button" data-fill-totp="{{ demo_totp.code }}" data-fill-target="#step-up-{{ l.id }}">Fill</button>
+                  </div>
+                  {% endif %}
                 {% else %}
                   <div class="muted" style="font-size:0.75rem;margin-bottom:4px;">Step-up MFA active (&le;5m)</div>
                 {% endif %}

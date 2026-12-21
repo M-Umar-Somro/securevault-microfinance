@@ -13,6 +13,9 @@ All TOTP secrets and customer PII are encrypted with AES-256-GCM.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import sqlite3
 from pathlib import Path
 
@@ -64,7 +67,22 @@ def seed_demo_data(db_path: Path, keystore: KeyStore, cfg: dict | type = Config)
         uid = cur.lastrowid
         user_ids[username] = uid
         if enable_totp:
-            secret = generate_totp_secret()
+            is_stateless = (
+                cfg.get("STATELESS_SESSIONS", False)
+                if isinstance(cfg, dict)
+                else getattr(cfg, "STATELESS_SESSIONS", False)
+            )
+            if is_stateless:
+                # Deterministic per-deployment TOTP secret so all Vercel serverless
+                # containers compute the exact same 6-digit code for demo staff.
+                raw_seed = hmac.new(
+                    keystore.key("session_hmac"),
+                    f"demo-totp:{username}".encode("utf-8"),
+                    hashlib.sha256,
+                ).digest()[:20]
+                secret = base64.b32encode(raw_seed).decode("ascii")
+            else:
+                secret = generate_totp_secret()
             totp_secrets[username] = secret
             conn.execute(
                 "UPDATE users SET totp_secret_enc = ? WHERE id = ?",

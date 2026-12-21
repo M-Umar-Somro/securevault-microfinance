@@ -64,3 +64,107 @@ for (const table of document.querySelectorAll('table')) {
   status.addEventListener('change', filter);
   filter();
 }
+
+// Live Demo TOTP Copy, Fill & 30-second Auto-Refresh (CSP-compliant, zero inline JS)
+function copyText(text, btn) {
+  const done = () => {
+    const prev = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = prev; }, 1400);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      done();
+    });
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    done();
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const copyBtn = e.target.closest('[data-copy-totp]');
+  if (copyBtn) {
+    copyText(copyBtn.dataset.copyTotp, copyBtn);
+    return;
+  }
+  const fillBtn = e.target.closest('[data-fill-totp]');
+  if (fillBtn) {
+    const target = document.querySelector(fillBtn.dataset.fillTarget);
+    if (target) {
+      target.value = fillBtn.dataset.fillTotp;
+      target.focus();
+    }
+  }
+});
+
+const totpEndpointEl = document.querySelector('[data-totp-endpoint]');
+if (totpEndpointEl) {
+  const endpoint = totpEndpointEl.dataset.totpEndpoint;
+  const globalBadge = document.querySelector('[data-totp-countdown]');
+  let remaining = parseInt(globalBadge ? globalBadge.dataset.totpCountdown : '30', 10) || 30;
+
+  function renderCountdown(secs) {
+    if (globalBadge && globalBadge.classList.contains('badge')) {
+      globalBadge.textContent = `Refreshes in ${secs}s`;
+    }
+    for (const el of document.querySelectorAll('[data-totp-timer]')) {
+      el.textContent = `${secs}s`;
+    }
+    const pct = Math.max(0, Math.min(100, (secs / 30) * 100));
+    for (const bar of document.querySelectorAll('[data-totp-bar]')) {
+      bar.style.width = `${pct}%`;
+    }
+  }
+
+  async function refreshTotpCodes() {
+    try {
+      const resp = await fetch(endpoint, { credentials: 'same-origin', cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      remaining = data.remaining || 30;
+      const byUser = {};
+      for (const item of data.entries || []) byUser[item.username] = item.code;
+
+      for (const box of document.querySelectorAll('[data-totp-user]')) {
+        const code = byUser[box.dataset.totpUser];
+        if (!code) continue;
+        const codeEl = box.querySelector('[data-totp-code]');
+        if (codeEl) {
+          codeEl.textContent = box.classList.contains('demo-totp-inline')
+            ? code
+            : `${code.slice(0, 3)} ${code.slice(3)}`;
+        }
+        const cp = box.querySelector('[data-copy-totp]');
+        if (cp) cp.dataset.copyTotp = code;
+        const fl = box.querySelector('[data-fill-totp]');
+        if (fl) fl.dataset.fillTotp = code;
+      }
+      renderCountdown(remaining);
+    } catch (_) {
+      // Ignore transient network errors
+    }
+  }
+
+  renderCountdown(remaining);
+  setInterval(() => {
+    remaining -= 1;
+    if (remaining <= 0) {
+      remaining = 30;
+      refreshTotpCodes();
+    } else {
+      renderCountdown(remaining);
+    }
+  }, 1000);
+}

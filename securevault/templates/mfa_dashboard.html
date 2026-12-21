@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}MFA TOTP Dashboard — SecureVault{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1 style="margin:0;">MFA TOTP Authenticator Dashboard</h1>
+    <p class="muted" style="margin:6px 0 0;">Live RFC 6238 6-digit authenticator codes for demo logins and high-value loan step-up approvals.</p>
+  </div>
+  <div class="row-actions">
+    <span class="badge badge-info" data-totp-countdown="{{ remaining }}">Refreshes in {{ remaining }}s</span>
+    {% if not current_session %}
+      <a class="btn btn-sm" href="{{ url_for('main.login') }}">Go to Sign in</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="totp-grid" data-totp-dashboard data-totp-endpoint="{{ url_for('main.mfa_demo_codes_json') }}">
+  {% for e in entries %}
+    <div class="card totp-card" data-totp-user="{{ e.username }}">
+      <div class="totp-card-top">
+        <div>
+          <strong style="font-size:16px;">{{ e.full_name.split(' (')[0] }}</strong>
+          <div class="muted"><code>{{ e.username }}</code></div>
+        </div>
+        <span class="role-pill">{{ e.role|replace('_', ' ') }}</span>
+      </div>
+      <div class="totp-code-display" data-totp-code>{{ e.code[:3] }} {{ e.code[3:] }}</div>
+      <div class="totp-bar"><div class="totp-bar-fill" data-totp-bar></div></div>
+      <div class="row-actions" style="margin-top:14px;">
+        <button class="btn btn-sm" type="button" data-copy-totp="{{ e.code }}">Copy 6-Digit Code</button>
+      </div>
+    </div>
+  {% else %}
+    <div class="card"><p class="muted">No MFA-enrolled accounts found.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

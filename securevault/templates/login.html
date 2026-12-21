@@ -23,5 +23,8 @@
 <details>
   <summary>Need help signing in?</summary>
   <p>Customers can contact their loan officer for account help. Staff should contact IT. After five failed attempts, wait 15 minutes before trying again.</p>
+  {% if demo_totp_enabled %}
+  <p><a href="{{ url_for('main.mfa_demo_dashboard') }}">Open Demo MFA TOTP Dashboard &rarr;</a></p>
+  {% endif %}
 </details>
 {% endblock %}

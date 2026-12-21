@@ -111,6 +111,10 @@ def create_app(config_override: dict | None = None) -> Flask:
         return {
             "current_session": getattr(g, "session", None),
             "has_permission": has_permission,
+            "demo_totp_enabled": bool(
+                current_app.config.get("DEMO_TOTP_DISPLAY", False)
+                and not current_app.config.get("TESTING", False)
+            ),
         }
 
     @app.errorhandler(403)

@@ -175,3 +175,109 @@ tr:target { background:#e8f0fa; scroll-margin-top:18px }
   .decision input,.decision button { min-height:44px }
   .decision button { flex:1 }
 }
+
+/* Demo MFA TOTP Helper & Dashboard */
+.demo-totp-box {
+  background:#f4f7fb;
+  border:1px solid var(--line);
+  border-radius:9px;
+  padding:14px 16px;
+  margin:-6px 0 18px;
+}
+.demo-totp-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:13px;
+  font-weight:600;
+  color:var(--muted);
+  margin-bottom:10px;
+}
+.demo-totp-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.demo-totp-digits {
+  font-size:22px;
+  font-weight:700;
+  letter-spacing:.14em;
+  color:var(--navy);
+  background:white;
+  border:1px solid var(--line);
+  padding:6px 12px;
+  border-radius:7px;
+}
+.entry .demo-totp-box .btn {
+  width:auto;
+  height:auto;
+  margin-top:0;
+  padding:8px 12px;
+  font-size:13px;
+}
+.demo-totp-link {
+  margin-top:10px;
+  padding-top:8px;
+  border-top:1px solid var(--line);
+  font-size:13px;
+}
+.demo-totp-inline {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  background:#f4f7fb;
+  border:1px solid var(--line);
+  border-radius:7px;
+  padding:6px 8px;
+  margin-bottom:8px;
+  font-size:12.5px;
+}
+.demo-totp-inline .btn-sm {
+  padding:4px 8px;
+  font-size:12px;
+}
+.totp-grid {
+  display:grid;
+  gap:18px;
+  grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+}
+.totp-card {
+  margin-bottom:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+}
+.totp-card-top {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:16px;
+}
+.totp-code-display {
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-size:32px;
+  font-weight:700;
+  letter-spacing:.16em;
+  color:var(--navy);
+  background:#f4f7fb;
+  border:1px solid var(--line);
+  border-radius:9px;
+  text-align:center;
+  padding:14px 10px;
+  margin-bottom:10px;
+}
+.totp-bar {
+  height:5px;
+  background:#e6edf5;
+  border-radius:999px;
+  overflow:hidden;
+}
+.totp-bar-fill {
+  height:100%;
+  background:var(--primary);
+  transition:width .9s linear;
+}

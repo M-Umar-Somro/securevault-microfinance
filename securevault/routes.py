@@ -3,6 +3,9 @@ Web routes for SecureVault Micro-Finance.
 """
 from __future__ import annotations
 
+import time
+
+import pyotp
 from flask import (
     Blueprint,
     Response,
@@ -10,6 +13,7 @@ from flask import (
     current_app,
     flash,
     g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -65,6 +69,56 @@ def _safe_next_url(raw: str | None) -> str:
     if raw and raw.startswith("/") and not raw.startswith("//") and "\\" not in raw:
         return raw
     return url_for("main.dashboard")
+
+
+def _demo_totp_enabled() -> bool:
+    return bool(
+        current_app.config.get("DEMO_TOTP_DISPLAY", False)
+        and not current_app.config.get("TESTING", False)
+    )
+
+
+def _current_user_totp(ks, user_row) -> dict | None:
+    """Return live 6-digit TOTP code + remaining seconds for demo UI (never exposes Base32 secret)."""
+    if not _demo_totp_enabled() or not user_row or not user_row["totp_enabled"] or not user_row["totp_secret_enc"]:
+        return None
+    try:
+        secret = ks.decrypt_field(user_row["totp_secret_enc"], f"users:{user_row['id']}:totp_secret")
+    except DecryptionError:
+        return None
+    remaining = 30 - (int(time.time()) % 30)
+    return {
+        "username": user_row["username"],
+        "code": pyotp.TOTP(secret).now(),
+        "remaining": remaining,
+    }
+
+
+def _all_demo_totp_entries(db, ks) -> tuple[list[dict], int]:
+    """Return live 6-digit demo TOTP codes for all enrolled accounts (never exposes Base32 secrets)."""
+    remaining = 30 - (int(time.time()) % 30)
+    rows = db.execute(
+        """
+        SELECT id, username, full_name, role, totp_secret_enc
+        FROM users
+        WHERE totp_enabled = 1 AND is_active = 1 AND totp_secret_enc IS NOT NULL
+        ORDER BY id ASC
+        """
+    ).fetchall()
+    entries = []
+    for r in rows:
+        try:
+            secret = ks.decrypt_field(r["totp_secret_enc"], f"users:{r['id']}:totp_secret")
+            code = pyotp.TOTP(secret).now()
+        except DecryptionError:
+            code = "ERROR"
+        entries.append({
+            "username": r["username"],
+            "full_name": r["full_name"],
+            "role": r["role"],
+            "code": code,
+        })
+    return entries, remaining
 
 
 # ------------------------------------------------------------------ Index
@@ -212,6 +266,8 @@ def mfa_challenge():
         flash(f"Account temporarily locked due to failed attempts. Try again in ~{mins} minute(s).", "danger")
         return resp
 
+    demo_totp = _current_user_totp(ks, user)
+
     if request.method == "POST":
         ip = request.remote_addr or "unknown"
         if not check_ip_rate_limit(db, ip, current_app.config["LOGIN_RATE_LIMIT_PER_MIN"]):
@@ -222,7 +278,7 @@ def mfa_challenge():
                 details="Exceeded per-IP rate limit on /mfa", ip_address=ip,
             )
             flash("Too many attempts from your IP. Please wait 1 minute.", "danger")
-            return render_template("mfa.html"), 429
+            return render_template("mfa.html", demo_totp=demo_totp), 429
         record_ip_attempt(db, ip)
 
         code = request.form.get("code", "")
@@ -280,9 +336,27 @@ def mfa_challenge():
             flash("Too many failed MFA attempts. Account locked for 15 minutes.", "danger")
             return resp
         flash("Invalid 6-digit authenticator code. Try again.", "danger")
-        return render_template("mfa.html"), 401
+        return render_template("mfa.html", demo_totp=demo_totp), 401
 
-    return render_template("mfa.html")
+    return render_template("mfa.html", demo_totp=demo_totp)
+
+
+@bp.route("/mfa/demo-dashboard")
+def mfa_demo_dashboard():
+    if not _demo_totp_enabled():
+        abort(404)
+    db = get_db()
+    entries, remaining = _all_demo_totp_entries(db, current_app.keystore)
+    return render_template("mfa_dashboard.html", entries=entries, remaining=remaining)
+
+
+@bp.route("/mfa/demo-codes.json")
+def mfa_demo_codes_json():
+    if not _demo_totp_enabled():
+        abort(404)
+    db = get_db()
+    entries, remaining = _all_demo_totp_entries(db, current_app.keystore)
+    return jsonify({"entries": entries, "remaining": remaining})
 
 
 @bp.route("/mfa/setup", methods=["GET", "POST"])
@@ -630,6 +704,10 @@ def loans_list():
 
     verifications = {r["id"]: verify_loan_row(r, ks) for r in rows}
     step_up_needed = not is_step_up_fresh(sess, current_app.config["STEP_UP_WINDOW_MIN"])
+    demo_totp = None
+    if has_permission(role, "loan:decide") and _demo_totp_enabled():
+        cur_user = db.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
+        demo_totp = _current_user_totp(ks, cur_user)
     return render_template(
         "loans.html",
         loans=rows,
@@ -638,6 +716,7 @@ def loans_list():
         can_apply=has_permission(role, "loan:apply"),
         step_up_threshold=current_app.config["STEP_UP_AMOUNT_PKR"],
         step_up_needed=step_up_needed,
+        demo_totp=demo_totp,
     )
 
 
